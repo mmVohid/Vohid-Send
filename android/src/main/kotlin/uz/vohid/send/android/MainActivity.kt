@@ -14,20 +14,19 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.widget.Toast
 import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -229,50 +228,59 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val session = web.session
 
+    fun ready(action: () -> Unit) {
+        if (web.running) action()
+        else Toast.makeText(context, NOT_CONNECTED, Toast.LENGTH_SHORT).show()
+    }
+
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LazyColumn(
-            Modifier.weight(1f).padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Title("Vohid Send") }
-                    OutlinedIconButton(openSettings, Modifier.size(48.dp), shape = Radius, border = BorderStroke(1.dp, Line)) {
-                        Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent)
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(openSettings) { Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent) }
                     }
+                    Title("Vohid Send")
                 }
             }
             item { Status(web) }
             val note = web.message.ifEmpty { c.status }
-            if (note.isNotEmpty()) item { Hint(note) }
+            item { Hint(note.ifEmpty { "Telefon va kompyuter bitta Wi-Fi'da bo'lsin." }) }
             c.progress?.let { p -> item { TransferCard(p) } }
-            if (session == null) item { Intro() }
-            else {
+            if (session != null) {
                 item { AddressCard(session) }
                 item { SecurityCard(session.fingerprint) }
+            }
+            item { SectionTitle("Yuborish") }
+            item {
+                Group {
+                    ItemRow(R.drawable.ic_file, Blue, "Fayl") { ready { files.launch(arrayOf("*/*")) } }
+                    Separator()
+                    ItemRow(R.drawable.ic_image, Green, "Rasm") { ready { files.launch(arrayOf("image/*", "video/*")) } }
+                    Separator()
+                    ItemRow(R.drawable.ic_text, Orange, "Matn") { ready { writing = true } }
+                    Separator()
+                    ItemRow(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
+                }
+            }
+            if (c.history.isNotEmpty()) {
+                item { SectionTitle("Oxirgi fayllar") }
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Tile("Fayl", R.drawable.ic_file, Modifier.weight(1f)) { files.launch(arrayOf("*/*")) }
-                            Tile("Rasm", R.drawable.ic_image, Modifier.weight(1f)) { files.launch(arrayOf("image/*", "video/*")) }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Tile("Matn", R.drawable.ic_text, Modifier.weight(1f)) { writing = true }
-                            Tile("Papka", R.drawable.ic_folder, Modifier.weight(1f)) { tree.launch(null) }
+                    Group {
+                        c.history.forEachIndexed { i, entry ->
+                            if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = Line)
+                            EntryRow(entry) { copy(context, it) }
                         }
                     }
                 }
             }
-            if (c.history.isNotEmpty()) {
-                item { Text("Oxirgi fayllar", fontWeight = FontWeight.SemiBold) }
-                items(c.history) { entry ->
-                    EntryCard(entry) { copy(context, it) }
-                }
-            }
         }
         // Asosiy amal doim pastda, bosh barmoq yetadigan joyda
-        Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { PowerButton(web) }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { PowerButton(web) }
     }
 
     web.pending?.let { address ->
@@ -306,23 +314,14 @@ private fun Status(web: WebMode) {
         web.starting -> "Yoqilmoqda..." to Accent
         else -> "O'chiq" to Muted
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(10.dp).background(color, CircleShape))
-        Text(label, color = color, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun Intro() = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.ic_laptop), null, Modifier.size(56.dp), tint = Accent)
-            Text("Kompyuterga ulaning", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-            Hint("Hech narsa o'rnatmasdan")
+    Group {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Holat", Modifier.weight(1f), fontSize = 17.sp)
+            Box(Modifier.size(9.dp).background(color, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = color, fontSize = 17.sp)
         }
     }
-    Hint("1. Telefon va kompyuter bitta Wi-Fi'da bo'lsin\n2. Kompyuterda ko'rsatilgan manzilni oching\n3. Kodni kiriting")
 }
 
 @Composable
@@ -365,10 +364,12 @@ private fun PowerButton(web: WebMode) {
     val context = LocalContext.current
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
     if (web.running) {
-        OutlinedButton({ web.stop() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = Radius,
-            border = BorderStroke(1.dp, Line)) { Text("O'chirish", fontWeight = FontWeight.SemiBold) }
+        Button({ web.stop() }, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = Radius,
+            colors = ButtonDefaults.buttonColors(containerColor = Glass, contentColor = Danger)) {
+            Text("O'chirish", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
     } else {
-        PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Yoqish", Modifier.fillMaxWidth().heightIn(min = 52.dp), !web.starting) {
+        PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Yoqish", Modifier.fillMaxWidth(), !web.starting) {
             // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
             if (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

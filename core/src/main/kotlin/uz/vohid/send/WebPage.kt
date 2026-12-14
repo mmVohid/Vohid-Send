@@ -9,12 +9,12 @@ internal val WEB_PAGE = """<!doctype html>
 <title>Vohid Send</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:light;--bg:#F8F9FB;--card:#FFFFFF;--line:#DDE2EA;--ink:#14181F;--mut:#566072;--acc:#1D5BD8;--on:#FFFFFF;--soft:#E4ECFC}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0F131A;--card:#1A2029;--line:#2C3544;--ink:#EEF1F6;--mut:#A7B1C2;--acc:#8AB0FF;--on:#0B1630;--soft:#24324F}
-body{margin:0;min-height:100vh;font-family:"Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+:root{color-scheme:light;--bg:#F2F2F7;--card:#FFFFFF;--line:#D1D1D6;--ink:#000000;--mut:#6D6D72;--acc:#0066CC;--on:#FFFFFF;--soft:#E5F0FB}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000000;--card:#1C1C1E;--line:#38383A;--ink:#FFFFFF;--mut:#98989F;--acc:#0A84FF;--on:#FFFFFF;--soft:#10233A}
+body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:860px;margin:0 auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
 h1{margin:0;font-size:30px}h2{margin:0;font-size:17px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
 .hint{color:var(--mut);font-size:14px;margin:0}
 button,.btn{font:inherit;font-weight:600;min-height:46px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:var(--on);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 button.ghost{background:var(--soft);color:var(--ink)}

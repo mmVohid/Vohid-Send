@@ -45,43 +45,46 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
 
     LazyColumn(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(vertical = 20.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Orqaga", tint = Ink) }
-                Spacer(Modifier.width(8.dp))
+            Column {
+                TextButton(onBack, contentPadding = PaddingValues(0.dp)) {
+                    Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Orqaga", fontSize = 17.sp)
+                }
                 Title("Sozlamalar")
             }
         }
-        item { Hint("UMUMIY") }
+        item { SectionTitle("Umumiy") }
         item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow(R.drawable.ic_phone, "Qurilma nomi", c.myName) { ask = Ask.NAME }
-                HorizontalDivider(color = Line)
-                SettingRow(R.drawable.ic_moon, "Ko'rinish", THEMES.first { it.first == c.theme }.second) { ask = Ask.THEME }
+            Group {
+                ItemRow(R.drawable.ic_phone, Blue, "Qurilma nomi", c.myName) { ask = Ask.NAME }
+                Separator()
+                ItemRow(R.drawable.ic_moon, Purple, "Ko'rinish", THEMES.first { it.first == c.theme }.second) { ask = Ask.THEME }
             }
         }
-        item { Hint("FAYLLAR") }
+        item { SectionTitle("Fayllar") }
         item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow(R.drawable.ic_folder, "Saqlash papkasi", app.folderName) { ask = Ask.FOLDER }
-                HorizontalDivider(color = Line)
-                SettingRow(R.drawable.ic_trash, "Tarixni tozalash", "Ro'yxat tozalanadi, fayllar qoladi") { ask = Ask.CLEAR }
+            Group {
+                ItemRow(R.drawable.ic_folder, Orange, "Saqlash papkasi", app.folderName) { ask = Ask.FOLDER }
+                Separator()
+                ItemRow(R.drawable.ic_trash, Red, "Tarixni tozalash") { ask = Ask.CLEAR }
             }
         }
-        item { Hint("XAVFSIZLIK") }
+        item { SectionTitle("Xavfsizlik") }
         item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow(R.drawable.ic_timer, "Brauzer rejimi o'chishi", "${c.webMinutes} daqiqa ishlatilmasa") { ask = Ask.TIMEOUT }
-                HorizontalDivider(color = Line)
-                SettingRow(R.drawable.ic_shield, "Sertifikat izi", "Ko'rish va nusxalash") { ask = Ask.PRINT }
+            Group {
+                ItemRow(R.drawable.ic_timer, Green, "Avto o'chish", "${c.webMinutes} daqiqa") { ask = Ask.TIMEOUT }
+                Separator()
+                ItemRow(R.drawable.ic_shield, Blue, "Sertifikat izi") { ask = Ask.PRINT }
             }
         }
-        item { Hint("ILOVA") }
-        item { GlassCard(Modifier.fillMaxWidth()) { SettingRow(R.drawable.ic_info, "Ilova haqida", "Versiya $version") { ask = Ask.ABOUT } } }
+        item { SectionTitle("Ilova") }
+        item { Group { ItemRow(R.drawable.ic_info, Gray, "Ilova haqida", version) { ask = Ask.ABOUT } } }
     }
 
     val close = { ask = null }
@@ -123,20 +126,6 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
         }
         null -> {}
     }
-}
-
-@Composable
-private fun SettingRow(icon: Int, title: String, value: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Icon(painterResource(icon), null, tint = Accent)
-    Spacer(Modifier.width(14.dp))
-    Column(Modifier.weight(1f)) {
-        Text(title, fontWeight = FontWeight.SemiBold)
-        Hint(value)
-    }
-    Text("›", color = Muted, fontSize = 20.sp)
 }
 
 @Composable

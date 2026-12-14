@@ -1,9 +1,7 @@
 package uz.vohid.send.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,16 +18,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** "A: Toza" ranglari, yorug' va qorong'i. */
+/** iOS uslubidagi ranglar, yorug' va qorong'i. */
 private var darkNow by mutableStateOf(false)
-val Ink get() = if (darkNow) Color(0xFFEEF1F6) else Color(0xFF14181F)
-val Muted get() = if (darkNow) Color(0xFFA7B1C2) else Color(0xFF566072)
-val Success get() = if (darkNow) Color(0xFF6FD39A) else Color(0xFF17703F)
-val Accent get() = if (darkNow) Color(0xFF8AB0FF) else Color(0xFF1D5BD8)
-val Glass get() = if (darkNow) Color(0xFF1A2029) else Color.White
-val Line get() = if (darkNow) Color(0xFF2C3544) else Color(0xFFDDE2EA)
-val Ground get() = if (darkNow) Color(0xFF0F131A) else Color(0xFFF8F9FB)
-val Radius = RoundedCornerShape(16.dp)
+val Ink get() = if (darkNow) Color.White else Color.Black
+val Muted get() = if (darkNow) Color(0xFF98989F) else Color(0xFF6D6D72)
+val Accent get() = if (darkNow) Color(0xFF0A84FF) else Color(0xFF0066CC)
+val Success get() = if (darkNow) Color(0xFF30D158) else Color(0xFF1B7F37)
+val Danger get() = if (darkNow) Color(0xFFFF6961) else Color(0xFFC9271E)
+val Glass get() = if (darkNow) Color(0xFF1C1C1E) else Color.White
+val Line get() = if (darkNow) Color(0xFF38383A) else Color(0xFFD1D1D6)
+val Ground get() = if (darkNow) Color.Black else Color(0xFFF2F2F7)
+val Radius = RoundedCornerShape(12.dp)
 
 /** choice: "dark", "light" yoki null (qurilma sozlamasi). */
 @Composable
@@ -37,11 +36,11 @@ fun GlassTheme(choice: String?, content: @Composable () -> Unit) {
     val dark = choice?.let { it == "dark" } ?: isSystemInDarkTheme()
     SideEffect { darkNow = dark }
     val scheme = if (dark) darkColorScheme(
-        primary = Color(0xFF8AB0FF), onPrimary = Color(0xFF0B1630), onSurface = Color(0xFFEEF1F6),
-        surface = Color(0xFF1A2029), secondaryContainer = Color(0xFF24324F), onSecondaryContainer = Color(0xFFEEF1F6),
+        primary = Color(0xFF0A84FF), onPrimary = Color.White, onSurface = Color.White,
+        surface = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E),
     ) else lightColorScheme(
-        primary = Color(0xFF1D5BD8), onPrimary = Color.White, onSurface = Color(0xFF14181F),
-        surface = Color.White, secondaryContainer = Color(0xFFE4ECFC), onSecondaryContainer = Color(0xFF14181F),
+        primary = Color(0xFF0066CC), onPrimary = Color.White, onSurface = Color.Black,
+        surface = Color.White, surfaceContainerHigh = Color.White,
     )
     MaterialTheme(colorScheme = scheme) {
         Surface(color = Ground, contentColor = Ink) { Box(Modifier.fillMaxSize()) { content() } }
@@ -53,32 +52,60 @@ fun isDark() = darkNow
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
-    modifier.clip(Radius).background(Glass).border(BorderStroke(1.dp, Line), Radius).padding(16.dp),
+    modifier.clip(Radius).background(Glass).padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
 )
 
+/** Qatorlar guruhi. Ichidagi qatorlar orasiga [Separator] qo'yiladi. */
 @Composable
-fun Title(text: String) = Text(text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+fun Group(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(Radius).background(Glass), content = content)
+
+@Composable
+fun Separator() = HorizontalDivider(Modifier.padding(start = 58.dp), thickness = 0.5.dp, color = Line)
+
+@Composable
+fun SectionTitle(text: String) =
+    Text(text.uppercase(), Modifier.padding(start = 16.dp, top = 8.dp), color = Muted, fontSize = 13.sp)
+
+/** iOS qatori: rangli belgi, nom, o'ngda qiymat va ">". */
+@Composable
+fun ItemRow(icon: Int, color: Color, title: String, value: String = "", chevron: String = "›", onClick: (() -> Unit)? = null) = Row(
+    Modifier.fillMaxWidth()
+        .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+        .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(color), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Color.White)
+    }
+    Spacer(Modifier.width(14.dp))
+    Text(title, Modifier.weight(1f), fontSize = 17.sp)
+    if (value.isNotEmpty()) Text(value, Modifier.padding(start = 8.dp).widthIn(max = 150.dp), color = Muted,
+        fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (chevron.isNotEmpty()) Text(chevron, Modifier.padding(start = 8.dp), color = Muted, fontSize = 20.sp)
+}
+
+val Blue = Color(0xFF0071E3)
+val Green = Color(0xFF248A3D)
+val Orange = Color(0xFFC76A00)
+val Purple = Color(0xFF5E5CE6)
+val Red = Color(0xFFD70015)
+val Gray = Color(0xFF636366)
+
+/** iOS "large title". */
+@Composable
+fun Title(text: String) = Text(text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
 
 @Composable
 fun Hint(text: String) = Text(text, color = Muted, fontSize = 13.sp)
 
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
-    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(12.dp)) {
-        Text(text, fontWeight = FontWeight.SemiBold)
+    Button(onClick, modifier.heightIn(min = 50.dp), enabled = enabled, shape = Radius,
+        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
-
-@Composable
-fun Tile(text: String, icon: Int, modifier: Modifier, onClick: () -> Unit) = Column(
-    modifier.height(84.dp).clip(Radius).background(Glass).border(1.dp, Line, Radius)
-        .clickable(role = Role.Button, onClick = onClick),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-) {
-    Icon(painterResource(icon), null, tint = Accent)
-    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-}
 
 @Composable
 fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
@@ -93,12 +120,13 @@ fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
 }
 
 @Composable
-fun EntryCard(entry: Entry, onCopy: (String) -> Unit) = GlassCard(Modifier.fillMaxWidth()) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Hint(entry.subtitle)
-        }
-        entry.text?.let { full -> TextButton({ onCopy(full) }) { Text("Nusxalash") } }
+fun EntryRow(entry: Entry, onCopy: (String) -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+        Hint(entry.subtitle)
     }
+    entry.text?.let { full -> TextButton({ onCopy(full) }) { Text("Nusxalash") } }
 }
