@@ -43,7 +43,7 @@ fun main(args: Array<String>) {
     web.add(Shared("Matn", 0, "https://example.com <b>qalin</b>"))
     println("PORT ${web.start(0)} CODE ${web.code}")
     kotlin.concurrent.thread(isDaemon = true) {
-        while (true) when (readLine() ?: break) { "ci" -> web.cancelIncoming(); "co" -> web.cancelSending() }
+        while (true) when (readLine() ?: break) { "ci" -> web.cancelIncoming(); "co" -> web.cancelSending(); "rm 0" -> web.remove(0); "rmall" -> web.clear() }
     }
     Thread.sleep(600_000)
 }

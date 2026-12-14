@@ -30,6 +30,9 @@ class WebMode(private val app: App, private val controller: Controller) {
     var starting by mutableStateOf(false); private set
     val running get() = session != null
 
+    /** Hozir kompyuter sahifasida ko'rinib turganlar. */
+    var shared by mutableStateOf(listOf<Pair<Int, Shared>>()); private set
+
     private var server: WebShare? = null
     private var port = 0
     private val answer = LinkedBlockingQueue<Boolean>()
@@ -101,13 +104,28 @@ class WebMode(private val app: App, private val controller: Controller) {
         answer.offer(allow)
     }
 
+    private fun share(item: Shared) = synchronized(notice) {
+        val id = server?.add(item) ?: return@synchronized
+        shared = shared + (id to item)
+    }
+
+    fun remove(id: Int) = synchronized(notice) {
+        server?.remove(id)
+        shared = shared.filter { it.first != id }
+    }
+
+    fun removeAll() = synchronized(notice) {
+        server?.clear()
+        shared = emptyList()
+    }
+
     fun add(items: List<SendItem>) = items.forEach {
-        server?.add(Shared(it.path, it.size, open = it.open))
+        share(Shared(it.path, it.size, open = it.open))
         controller.record(Entry(it.path, "Qo'shildi", size = it.size, uri = it.uri))
     }
 
     fun addText(text: String) {
-        server?.add(Shared(tr("Matn", "Text"), 0, text))
+        share(Shared(tr("Matn", "Text"), 0, text))
         controller.record(Entry(text.take(60), "Qo'shildi", isText = true))
     }
 
@@ -169,7 +187,7 @@ class WebMode(private val app: App, private val controller: Controller) {
 
         override fun onStopped(reason: String) {
             server = null
-            synchronized(notice) { session = null }
+            synchronized(notice) { session = null; shared = emptyList() }
             message = reason
             app.stopService(Intent(app, WebService::class.java))
             WebTile.refresh(app)

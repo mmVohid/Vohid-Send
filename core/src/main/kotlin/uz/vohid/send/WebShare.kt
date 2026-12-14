@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.Certificate
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentSkipListMap
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -115,7 +115,9 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         rotate()
         return current to ((expires - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
     }
-    private val outbox = CopyOnWriteArrayList<Shared>()
+    // Id o'zgarmaydi: element olib tashlansa ham qolganlarining havolasi buzilmaydi
+    private val outbox = ConcurrentSkipListMap<Int, Shared>()
+    private val ids = AtomicInteger()
     private val partials = LinkedHashMap<String, Partial>()
     private val finished = HashSet<String>()
     private val rejected = HashSet<String>()     // telefonda bekor qilingan yuklashlar
@@ -187,10 +189,17 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     /** Hozir kompyuterga berilayotganlar to'xtatiladi. */
     fun cancelSending() { cancelledSends = sends.get() }
 
-    fun add(item: Shared) {
-        outbox.add(item)
+    fun add(item: Shared): Int {
+        val id = ids.getAndIncrement()
+        outbox[id] = item
         lastActivity = System.currentTimeMillis()
+        return id
     }
+
+    /** Ulashishdan olib tashlaydi: sahifadan yo'qoladi, boshlangan yuklab olish to'xtaydi. */
+    fun remove(id: Int) { outbox.remove(id) }
+
+    fun clear() = outbox.clear()
 
     private fun admit(socket: Socket): Boolean {
         val address = socket.inetAddress.hostAddress ?: return false
@@ -397,21 +406,26 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         append('"')
     }
 
-    private fun listJson() = outbox.mapIndexed { id, it ->
+    private fun listJson() = outbox.entries.map { (id, it) ->
         "{\"id\":$id,\"name\":${json(it.name)},\"size\":${it.size}" +
             (it.text?.let { t -> ",\"text\":${json(t)}" } ?: "") + "}"
     }.joinToString(",", "[", "]")
 
     private fun download(r: Request, out: OutputStream) {
-        val item = r.query["id"]?.toIntOrNull()?.let { outbox.getOrNull(it) }
-        val opener = item?.open ?: return reply(out, "404 Not Found")
+        val id = r.query["id"]?.toIntOrNull()
+        val item = id?.let { outbox[it] }
+        // 204: eskirgan havola bosilsa, brauzer sahifadan chiqib ketmaydi
+        val opener = item?.open ?: return reply(out, "204 No Content")
         val name = URLEncoder.encode(item.name.substringAfterLast('/'), "UTF-8").replace("+", "%20")
         val key = sends.incrementAndGet()
         try {
             opener().use { source ->
                 head(out, "200 OK", "application/octet-stream", item.size,
                     "Content-Disposition: attachment; filename*=UTF-8''$name\r\n")
-                val sent = send(key, source, out) { host.onSending(key, item.name, it, item.size) }
+                val sent = send(key, source, out) {
+                    if (!outbox.containsKey(id)) throw IOException("Ulashishdan olib tashlandi")
+                    host.onSending(key, item.name, it, item.size)
+                }
                 // Fayl o'lchami o'zgargan bo'lsa, ulanish qayta ishlatilmaydi
                 if (sent != item.size) (out as Reply).keep = false
             }
@@ -442,11 +456,14 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         val zip = ZipOutputStream(Chunked(out))
         val used = HashSet<String>()
         val key = sends.incrementAndGet()
-        val total = outbox.filter { it.open != null }.sumOf { it.size }
+        val items = outbox.entries.filter { it.value.open != null }.map { it.key to it.value }
+        var total = items.sumOf { it.second.size }
         var done = 0L
         try {
-        for (item in outbox) {
+        for ((id, item) in items) {
             val open = item.open ?: continue
+            // Arxivlash davomida olib tashlangani qo'shilmaydi
+            if (!outbox.containsKey(id)) { total -= item.size; continue }
             var name = safeRelativePath(item.name)
             var n = 1
             while (!used.add(name)) name = "${n++}_${safeRelativePath(item.name)}"

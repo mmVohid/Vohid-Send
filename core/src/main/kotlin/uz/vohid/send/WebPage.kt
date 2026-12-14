@@ -153,7 +153,7 @@ if(EN){
 }
 var by=function(id){return document.getElementById(id)};
 var H={'X-Vohid':'1'};
-var queue=[],current=null,paused=0,free=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
+var queue=[],current=null,paused=0,free=null,shown=0,rows={},timer=null,total=0,done=0,unread=0,audio=null;
 function read(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function write(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 var prefs={auto:false,sound:true,enter:false,paste:true};
@@ -218,7 +218,10 @@ function refresh(){
   }).then(function(items){
     if(!items)return;
     online(true);
-    var fresh=items.slice(shown);shown=items.length;
+    var now={};items.forEach(function(i){now[i.id]=true});
+    // Telefonda olib tashlanganlari sahifadan ham yo'qoladi
+    Object.keys(rows).forEach(function(id){if(!now[id]){rows[id].remove();delete rows[id]}});
+    var fresh=items.filter(function(i){return !rows[i.id]});shown=items.length;
     fresh.forEach(add);
     if(fresh.length)notify(fresh.length);
     by('empty').hidden=shown>0;
@@ -257,9 +260,9 @@ function add(i){
     row.appendChild(badge(i.name));label.textContent=i.name;label.appendChild(el('span','sub',size(i.size)));row.appendChild(label);
     var a=el('a','btn icon');a.href='/api/file?id='+i.id;a.innerHTML=svg('down');a.setAttribute('aria-label',tx('Yuklab olish: ','Download: ')+i.name);a.title=tx('Yuklab olish','Download');
     row.appendChild(a); // "download" atributi yo'q: o'z sertifikatimizda Chrome uni bekor qiladi
-    if(prefs.auto)setTimeout(function(){a.click()},400*(i.id%10));
+    if(prefs.auto)setTimeout(function(){if(row.isConnected)a.click()},400*(i.id%10));
   }
-  by('list').appendChild(row);
+  rows[i.id]=row;by('list').appendChild(row);
 }
 function count(){by('total').textContent=total>1?tx(total+' fayldan '+done+' tasi tayyor',done+' of '+total+' files done'):''}
 function enqueue(list){

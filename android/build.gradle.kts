@@ -7,8 +7,8 @@ android {
         applicationId = "uz.vohid.send"
         minSdk = 29
         targetSdk = 35
-        versionCode = 34
-        versionName = "1.28.0"
+        versionCode = 35
+        versionName = "1.29.0"
     }
     // Release ham o'sha doimiy kalit bilan imzolanadi: eski ilova ustiga o'rnatiladi
     buildTypes {

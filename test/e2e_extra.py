@@ -48,5 +48,14 @@ with sync_playwright() as pw:
     assert not os.path.exists('/tmp/x/out/big.bin')
     with page.expect_download() as download: page.click('#zip')
     assert len(zipfile.ZipFile(download.value.path()).namelist()) == 2
+    # ulashishdan olib tashlash: sahifadan yo'qoladi, boshqalarining id'si o'zgarmaydi
+    srv.stdin.write('rm 0\n'); srv.stdin.flush()
+    page.wait_for_selector('a[href="/api/file?id=0"]', state='detached')
+    assert page.locator('a[href="/api/file?id=1"]').count() == 1
+    assert page.request.get(f'https://127.0.0.1:{port}/api/file?id=0').status == 204
+    assert page.request.get(f'https://127.0.0.1:{port}/api/file?id=1').text() == 'Salom telefondan'
+    srv.stdin.write('rmall\n'); srv.stdin.flush()
+    page.wait_for_selector('text=shu yerda', state='visible')
+    assert page.locator('#list .item').count() == 0
     srv.kill(); browser.close()
 print("QO'SHIMCHA SINOVLAR O'TDI")

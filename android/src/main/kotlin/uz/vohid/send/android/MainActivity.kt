@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
 import uz.vohid.send.IncomingFile
+import uz.vohid.send.Shared
 import uz.vohid.send.ui.*
 
 
@@ -330,6 +331,7 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
         }
     }
     var writing by remember { mutableStateOf(false) }
+    var allShared by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val session = web.session
 
@@ -374,6 +376,10 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                         SendTile(R.drawable.ic_text, Orange, tr("Matn", "Text")) { writing = true }
                         SendTile(R.drawable.ic_folder, Purple, tr("Papka", "Folder")) { tree.launch(null) }
                     }
+                }
+                val shared = web.shared
+                if (shared.isNotEmpty()) item {
+                    SharedList(shared, allShared, { allShared = true }, web::remove, web::removeAll)
                 }
             }
             item {
@@ -437,6 +443,56 @@ private fun Status(web: WebMode) {
         }
     }
 }
+
+/** Kompyuter sahifasida ko'rinib turganlar; papka yuborilsa ro'yxat cho'zilib ketmasligi uchun qisqartiriladi. */
+@Composable
+private fun SharedList(
+    items: List<Pair<Int, Shared>>, all: Boolean, showAll: () -> Unit, remove: (Int) -> Unit, removeAll: () -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.weight(1f).padding(bottom = 6.dp)) { SectionTitle(tr("Ulashilmoqda", "Sharing")) }
+        Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = removeAll).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center) {
+            Text(tr("Hammasini olib tashlash", "Remove all"), color = Accent, fontSize = 15.sp)
+        }
+    }
+    val visible = if (all) items else items.take(SHARED_PREVIEW)
+    Group {
+        visible.forEachIndexed { index, (id, item) ->
+            key(id) {
+                if (index > 0) Separator()
+                val text = item.text
+                val name = text ?: item.name.substringAfterLast('/')
+                val kind = kindOf(item.name, text != null)
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 14.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(kind.color),
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(kind.icon), null, Modifier.size(20.dp), tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 14.dp, top = 8.dp, bottom = 8.dp)) {
+                        Text(name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (text != null) tr("Matn", "Text") else size(item.size), color = Muted, fontSize = 13.sp)
+                    }
+                    IconButton({ remove(id) }) {
+                        Icon(painterResource(R.drawable.ic_close), tr("Olib tashlash", "Remove") + ": $name",
+                            Modifier.size(20.dp), tint = Muted)
+                    }
+                }
+            }
+        }
+        if (visible.size < items.size) {
+            Separator()
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = showAll),
+                contentAlignment = Alignment.Center) {
+                val more = items.size - visible.size
+                Text(tr("Yana $more tasini ko'rsatish", "Show $more more"), color = Accent, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+private const val SHARED_PREVIEW = 5
 
 @Composable
 private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: () -> Unit) = Column(

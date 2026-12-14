@@ -36,19 +36,21 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private enum class Kind(val icon: Int, val color: Color) {
+internal enum class Kind(val icon: Int, val color: Color) {
     IMAGE(R.drawable.ic_image, Green),
     VIDEO(R.drawable.ic_video, Purple),
     TEXT(R.drawable.ic_text, Orange),
     DOCUMENT(R.drawable.ic_file, Red),
 }
 
-private val Entry.kind: Kind
-    get() = if (isText) Kind.TEXT else when (title.substringAfterLast('.', "").lowercase()) {
+internal fun kindOf(name: String, isText: Boolean) =
+    if (isText) Kind.TEXT else when (name.substringAfterLast('.', "").lowercase()) {
         "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Kind.IMAGE
         "mp4", "mkv", "mov", "avi", "webm", "3gp" -> Kind.VIDEO
         else -> Kind.DOCUMENT
     }
+
+private val Entry.kind: Kind get() = kindOf(title, isText)
 
 /** Men yuborganmi (eski versiyalardagi yozuvlar "Yuborildi" deb saqlangan). */
 val Entry.isSent: Boolean
