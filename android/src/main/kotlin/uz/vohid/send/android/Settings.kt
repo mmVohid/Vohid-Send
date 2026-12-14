@@ -64,10 +64,15 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 val label = tr("Yordam", "Help")
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(Blue)
+                    // Ko'rinishi kichik, bosish maydoni 48dp
+                    Modifier.size(48.dp).clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onHelp).semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
-                ) { Text("?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                ) {
+                    Box(Modifier.size(34.dp).background(Blue, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("?", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         item {

@@ -31,6 +31,7 @@ class WebMode(private val app: App, private val controller: Controller) {
     val running get() = session != null
 
     private var server: WebShare? = null
+    private var port = 0
     private val answer = LinkedBlockingQueue<Boolean>()
 
     private val queued = mutableListOf<() -> Unit>()
@@ -49,9 +50,9 @@ class WebMode(private val app: App, private val controller: Controller) {
             try {
                 val (tls, print) = tls()
                 val web = WebShare(tls, host, controller.webMinutes * 60_000L, controller.myName, english)
-                val port = web.start(controller.webPort)
+                port = web.start(controller.webPort)
                 server = web
-                val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
+                val urls = urls()
                 session = WebSession(urls, print)
                 app.startForegroundService(Intent(app, WebService::class.java))
             } catch (e: Exception) {
@@ -75,6 +76,18 @@ class WebMode(private val app: App, private val controller: Controller) {
     }
 
     @Volatile private var keepDevice = false
+
+    private fun urls() = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
+
+    /** Yoqilgandan keyin Wi-Fi ulansa yoki almashsa, manzil o'zi yangilanadi. */
+    fun refresh() {
+        if (!running) return
+        val urls = runCatching { urls() }.getOrNull() ?: return
+        synchronized(notice) {
+            val current = session ?: return
+            if (current.urls != urls) session = current.copy(urls = urls)
+        }
+    }
 
     /** Hozirgi kod va qolgan soniya; kompyuter ulangan bo'lsa null. */
     fun code() = server?.codeLeft()

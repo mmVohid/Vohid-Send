@@ -322,7 +322,10 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
     // Lokal tarmoq (Wi-Fi yoki hotspot) yo'qligini yoqishdan oldin bildiradi
     val offline by produceState(false) {
         while (true) {
-            value = withContext(Dispatchers.IO) { runCatching { localAddresses().isEmpty() }.getOrDefault(false) }
+            value = withContext(Dispatchers.IO) {
+                web.refresh()
+                runCatching { localAddresses().isEmpty() }.getOrDefault(false)
+            }
             delay(3000)
         }
     }
@@ -354,12 +357,15 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             if (note.isNotEmpty()) item { Hint(note) }
             c.progress?.let { p -> item { TransferCard(p, tr("Qabul qilinmoqda", "Receiving"), web::cancelIncoming) } }
             c.sending?.let { p -> item { TransferCard(p, tr("Yuborilmoqda", "Sending"), web::cancelSending) } }
-            if (session != null) {
+            // Tarmoq yo'q bo'lsa kod va yuborish tugmalari foydasiz
+            val noNetwork = session != null && session.urls.isEmpty()
+            if (noNetwork) item { NoWifiCard() }
+            else if (session != null) {
                 item { AddressCard(session, web::code) }
                 item { SecurityCard(session.fingerprint) }
             }
             // Yuborish faqat rejim yoqiq bo'lganda mumkin
-            if (web.running) {
+            if (web.running && !noNetwork) {
                 item { SectionTitle(tr("Yuborish", "Send")) }
                 item {
                     Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(horizontal = 4.dp)) {
@@ -460,12 +466,27 @@ private fun RowScope.FilesTile(icon: Int, color: Color, title: String, onClick: 
 }
 
 @Composable
+private fun NoWifiCard() {
+    val context = LocalContext.current
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Wi-Fi'ga ulaning", "Connect to Wi-Fi"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Ulangach, manzil shu yerda o'zi chiqadi.", "The address will appear here once connected."),
+                color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+            PrimaryButton(tr("Wi-Fi sozlamalari", "Wi-Fi settings"), Modifier.fillMaxWidth()) {
+                context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+            }
+        }
+    }
+}
+
+@Composable
 private fun AddressCard(session: WebSession, code: () -> Pair<String, Int>?) {
     val context = LocalContext.current
     var qr by rememberSaveable { mutableStateOf(false) }
     GlassCard(Modifier.fillMaxWidth()) {
         Hint(tr("Kompyuter brauzerida oching (bitta Wi-Fi)", "Open in the computer's browser (same Wi-Fi)"))
-        if (session.urls.isEmpty()) Text(tr("Wi-Fi'ga ulanmagansiz", "Not connected to Wi-Fi"))
         session.urls.forEach { url ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(url, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
