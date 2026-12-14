@@ -15,7 +15,7 @@ import java.util.zip.ZipOutputStream
 import javax.net.ssl.SSLContext
 import kotlin.concurrent.thread
 
-const val WEB_PORT = 8443
+const val WEB_PORT = 1428
 private const val MAX_TRIES = 5
 
 interface WebHost : Inbox {

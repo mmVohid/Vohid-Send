@@ -272,14 +272,12 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                     ItemRow(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
                 }
             }
-            if (c.history.isNotEmpty()) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { SectionTitle("Oxirgi fayllar") }
-                        TextButton(openFiles) { Text("Hammasi ›") }
-                    }
+            item { SectionTitle("Qabul qilingan va yuborilgan") }
+            item {
+                Group {
+                    ItemRow(R.drawable.ic_folder, Gray, "Fayllar", c.history.size.takeIf { it > 0 }?.toString().orEmpty(),
+                        onClick = openFiles)
                 }
-                item { FileGroup(c.history.take(3)) }
             }
         }
         // Asosiy amal doim pastda, bosh barmoq yetadigan joyda
