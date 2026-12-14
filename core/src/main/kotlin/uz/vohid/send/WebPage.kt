@@ -9,28 +9,31 @@ internal val WEB_PAGE = """<!doctype html>
 <title>Vohid Send</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:"Segoe UI",Inter,system-ui,sans-serif;color:#17152B;background:linear-gradient(135deg,#DCE7FF,#F0E4FF 55%,#FFE6DA) fixed}
+:root{color-scheme:light;--bg:#F8F9FB;--card:#FFFFFF;--line:#DDE2EA;--ink:#14181F;--mut:#566072;--acc:#1D5BD8;--on:#FFFFFF;--soft:#E4ECFC}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0F131A;--card:#1A2029;--line:#2C3544;--ink:#EEF1F6;--mut:#A7B1C2;--acc:#8AB0FF;--on:#0B1630;--soft:#24324F}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:860px;margin:0 auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
 h1{margin:0;font-size:30px}h2{margin:0;font-size:17px}
-.card{background:rgba(255,255,255,.62);border:1px solid #fff;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:12px}
-.hint{color:#4A4766;font-size:14px;margin:0}
-button,.btn{font:inherit;font-weight:600;min-height:46px;padding:0 20px;border-radius:14px;border:0;background:#5B34D6;color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
-button.ghost{background:rgba(91,52,214,.12);color:#3D1FA8}
-button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #17152B;outline-offset:2px}
-input,textarea{font:inherit;border:1px solid #B9B2DD;border-radius:14px;padding:12px 14px;background:#fff;color:inherit;width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.hint{color:var(--mut);font-size:14px;margin:0}
+button,.btn{font:inherit;font-weight:600;min-height:46px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:var(--on);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button.ghost{background:var(--soft);color:var(--ink)}
+button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+input,textarea{font:inherit;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);color:inherit;width:100%}
 #code{font-size:28px;letter-spacing:8px;text-align:center}
-#drop{border:2px dashed #5B34D6;border-radius:24px;padding:36px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
-#drop.over{background:rgba(91,52,214,.14)}
+#drop{border:2px dashed var(--acc);border-radius:16px;padding:36px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+#drop.over{background:var(--soft)}
+#queue .item{justify-content:space-between}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.item{display:flex;gap:12px;align-items:center;border-top:1px solid rgba(91,52,214,.18);padding-top:12px}
+.item{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
 .item span{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
-progress{width:100%;height:10px;accent-color:#5B34D6}
+progress{width:100%;height:10px;accent-color:var(--acc)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Vohid Send</h1>
+<div class="row" style="justify-content:space-between"><h1>Vohid Send</h1><button type="button" class="ghost" id="theme"></button></div>
 <form id="login" class="card">
   <h2>Telefondagi 6 xonali kodni kiriting</h2>
   <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Ulanish kodi" required>
@@ -49,7 +52,10 @@ progress{width:100%;height:10px;accent-color:#5B34D6}
     <textarea id="text" rows="3" placeholder="Matn yoki havola yozing" aria-label="Yuboriladigan matn"></textarea>
     <div class="row"><button type="button" id="sendText">Matnni yuborish</button></div>
     <progress id="bar" max="100" value="0" hidden></progress>
+    <p id="rate" class="hint"></p>
     <p id="status" class="hint" role="status"></p>
+    <div id="queue" style="display:flex;flex-direction:column;gap:8px"></div>
+    <p id="total" class="hint"></p>
   </section>
   <section class="card">
     <div class="row" style="justify-content:space-between"><h2>Telefondan kelgan</h2><a class="btn" id="zip" href="/api/zip" hidden>Hammasini ZIP qilib olish</a></div>
@@ -61,7 +67,21 @@ progress{width:100%;height:10px;accent-color:#5B34D6}
 <script>
 var by=function(id){return document.getElementById(id)};
 var H={'X-Vohid':'1'};
-var queue=[],sending=false,shown=0,timer=null;
+var queue=[],sending=false,shown=0,timer=null,total=0,done=0;
+var media=window.matchMedia('(prefers-color-scheme: dark)'),chosen=null;
+try{chosen=localStorage.getItem('theme')}catch(e){}
+function paint(){
+  var t=chosen||(media.matches?'dark':'light');
+  document.documentElement.dataset.theme=t;
+  by('theme').textContent=t==='dark'?"Yorug' rejim":"Qorong'i rejim";
+}
+by('theme').onclick=function(){
+  chosen=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  try{localStorage.setItem('theme',chosen)}catch(e){}
+  paint();
+};
+media.onchange=paint;paint();
+function left(s){return s>=60?Math.floor(s/60)+' daqiqa '+s%60+' soniya':s+' soniya'}
 function size(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'}
 by('login').onsubmit=function(e){
   e.preventDefault();
@@ -98,22 +118,35 @@ function add(i){
   by('list').appendChild(row);
 }
 function enqueue(list){
-  Array.prototype.forEach.call(list,function(f){queue.push(f)});
-  next();
+  if(!sending&&!queue.length){by('queue').textContent='';total=0;done=0}
+  Array.prototype.forEach.call(list,function(f){
+    var row=document.createElement('div');row.className='item';
+    var label=document.createElement('span');label.textContent=f.webkitRelativePath||f.name;
+    var state=document.createElement('b');state.textContent='Navbatda';
+    row.appendChild(label);row.appendChild(state);by('queue').appendChild(row);
+    queue.push({file:f,state:state});total++;
+  });
+  count();next();
 }
+function count(){by('total').textContent=total>1?total+' fayldan '+done+' tasi tayyor':''}
 function next(){
   if(sending||!queue.length)return;
   sending=true;
-  var f=queue.shift(),name=f.webkitRelativePath||f.name,x=new XMLHttpRequest();
-  by('bar').hidden=false;
+  var job=queue.shift(),f=job.file,began=Date.now(),name=f.webkitRelativePath||f.name,x=new XMLHttpRequest();
+  by('bar').hidden=false;by('bar').value=0;job.state.textContent='Yuborilmoqda';
   x.open('POST','/api/upload?name='+encodeURIComponent(name));
   x.setRequestHeader('X-Vohid','1');
-  x.upload.onprogress=function(e){if(e.lengthComputable){by('bar').value=e.loaded*100/e.total;by('status').textContent=name+' · '+size(e.loaded)+' / '+size(e.total)}};
+  x.upload.onprogress=function(e){if(e.lengthComputable){by('bar').value=e.loaded*100/e.total;by('status').textContent=name+' · '+Math.floor(e.loaded*100/e.total)+'% · '+size(e.loaded)+' / '+size(e.total);
+    var sec=(Date.now()-began)/1000;
+    if(sec>0.5){var v=e.loaded/sec;by('rate').textContent=size(v)+'/s · '+left(Math.ceil((e.total-e.loaded)/v))+' qoldi'}}};
   x.onloadend=function(){
     sending=false;
     var ok=x.status===200;
     by('status').textContent=(ok?'Yuborildi: ':'Yuborilmadi: ')+name;
-    if(!ok)queue=[];
+    by('rate').textContent='';
+    job.state.textContent=ok?'Yuborildi':'Yuborilmadi';
+    if(ok)done++;else{queue.forEach(function(j){j.state.textContent='Bekor qilindi'});queue=[]}
+    count();
     if(queue.length)next();else by('bar').hidden=true;
   };
   x.send(f);

@@ -10,7 +10,8 @@ import java.util.concurrent.Executors
 
 class SendItem(val path: String, val size: Long, val open: () -> InputStream)
 data class Peer(val name: String, val hosts: List<String>, val port: Int)
-data class Progress(val name: String, val done: Long, val total: Long, val incoming: Boolean)
+data class Progress(val name: String, val done: Long, val total: Long, val incoming: Boolean,
+                    val speed: Long = 0, val index: Int = 1, val count: Int = 1)
 data class Entry(val title: String, val subtitle: String, val text: String? = null)
 
 interface Store {
@@ -29,6 +30,25 @@ class Controller(
     var status by mutableStateOf("")
     var port by mutableStateOf(0); private set
     val history = mutableStateListOf<Entry>()
+    var theme by mutableStateOf(store.get("theme")?.ifEmpty { null }); private set
+
+    fun chooseTheme(dark: Boolean) {
+        theme = if (dark) "dark" else "light"
+        store.put("theme", theme!!)
+    }
+
+    private var startedAt = 0L
+    private var lastName = ""
+    private var lastDone = 0L
+
+    private fun report(name: String, done: Long, total: Long, incoming: Boolean, index: Int = 1, count: Int = 1) {
+        val now = System.currentTimeMillis()
+        if (name != lastName || done < lastDone) { lastName = name; startedAt = now }
+        lastDone = done
+        val elapsed = now - startedAt
+        val speed = if (elapsed > 500) done * 1000 / elapsed else 0
+        progress = Progress(name, done, total, incoming, speed, index, count)
+    }
 
     private val queue = Executors.newSingleThreadExecutor { Thread(it).apply { isDaemon = true } }
     private val receiver = Receiver({ key }, this)
@@ -67,11 +87,11 @@ class Controller(
     }
 
     fun send(items: List<SendItem>) = withPeer { sender ->
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
             var shown = -1L
             sender.file(item.path, item.size, item.open()) { done ->
                 val percent = done * 100 / item.size.coerceAtLeast(1)
-                if (percent != shown) { shown = percent; progress = Progress(item.path, done, item.size, false) }
+                if (percent != shown) { shown = percent; report(item.path, done, item.size, false, index + 1, items.size) }
             }
             progress = null
             history.add(0, Entry(item.path, "Yuborildi · ${size(item.size)}"))
@@ -108,7 +128,7 @@ class Controller(
     private var lastPercent = -1L
     override fun onProgress(name: String, done: Long, total: Long) {
         val percent = done * 100 / total.coerceAtLeast(1)
-        if (percent != lastPercent) { lastPercent = percent; progress = Progress(name, done, total, true) }
+        if (percent != lastPercent) { lastPercent = percent; report(name, done, total, true) }
     }
     override fun onFileDone(name: String) { progress = null; history.add(0, Entry(name, "Qabul qilindi")) }
     override fun onText(from: String, text: String) { history.add(0, Entry(text.take(60), "$from · matn", text)) }
@@ -118,6 +138,9 @@ class Controller(
     }
     override fun onError(message: String) { progress = null; status = message }
 }
+
+fun timeLeft(seconds: Long): String =
+    if (seconds >= 60) "${seconds / 60} daqiqa ${seconds % 60} soniya" else "$seconds soniya"
 
 fun size(bytes: Long): String = when {
     bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())

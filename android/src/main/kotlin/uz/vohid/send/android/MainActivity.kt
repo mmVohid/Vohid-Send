@@ -22,12 +22,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         controller.sayHello()
-        setContent { GlassTheme { Screen(controller, app.web) } }
+        setContent { GlassTheme(controller.theme) { Screen(controller, app.web) } }
         if (savedInstanceState == null) share(intent)
     }
 
@@ -141,7 +143,16 @@ class MainActivity : ComponentActivity() {
 private fun Screen(c: Controller, web: WebMode) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = c.progress != null || web.running }
+    val dark = isDark()
+    SideEffect {
+        view.keepScreenOn = c.progress != null || web.running
+        (view.context as? android.app.Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
 
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(c::pair) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(it) }
@@ -160,7 +171,12 @@ private fun Screen(c: Controller, web: WebMode) {
         contentPadding = PaddingValues(vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { Title("Vohid Send") }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Title("Vohid Send") }
+                TextButton({ c.chooseTheme(!dark) }) { Text(if (dark) "Yorug' rejim" else "Qorong'i rejim") }
+            }
+        }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 Text(c.peer?.name ?: "Kompyuter ulanmagan", fontWeight = FontWeight.SemiBold)

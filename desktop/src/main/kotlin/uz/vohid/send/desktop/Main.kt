@@ -114,7 +114,7 @@ private fun QrCode(text: String, modifier: Modifier) {
     Canvas(modifier.background(Color.White)) {
         val cell = size.width / matrix.width
         for (x in 0 until matrix.width) for (y in 0 until matrix.height)
-            if (matrix[x, y]) drawRect(Ink, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+            if (matrix[x, y]) drawRect(Color(0xFF14181F), Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
     }
 }
 
@@ -141,12 +141,14 @@ fun main() = application {
             }
         }
         var tab by remember { mutableStateOf(0) }
-        GlassTheme {
+        GlassTheme(c.theme) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.width(180.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("Yuborish", "Tarix", "Sozlamalar").forEachIndexed { i, name ->
                         NavigationDrawerItem({ Text(name) }, selected = tab == i, onClick = { tab = i })
                     }
+                    val dark = isDark()
+                    TextButton({ c.chooseTheme(!dark) }) { Text(if (dark) "Yorug' rejim" else "Qorong'i rejim") }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Title(listOf("Yuborish", "Tarix", "Sozlamalar")[tab])
