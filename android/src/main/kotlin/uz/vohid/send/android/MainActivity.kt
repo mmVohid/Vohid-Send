@@ -138,7 +138,14 @@ class App : Application() {
     }
 }
 
-private fun Context.item(uri: Uri, path: String? = null): SendItem {
+/** Tanlangan faylni keyinroq ham o'qiy olish uchun ruxsatni saqlaydi (ko'pi bilan 100 ta). */
+private fun Context.keep(uri: Uri) = runCatching {
+    contentResolver.persistedUriPermissions.filter { !it.isWritePermission }.sortedBy { it.persistedTime }.dropLast(100)
+        .forEach { contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
+
+internal fun Context.item(uri: Uri, path: String? = null): SendItem {
     var name = "fayl"
     var size = -1L
     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
@@ -152,7 +159,7 @@ private fun Context.item(uri: Uri, path: String? = null): SendItem {
         val buf = ByteArray(65536)
         generateSequence { input.read(buf).takeIf { it >= 0 } }.sumOf { it.toLong() }
     }
-    return SendItem(path ?: name, size, open)
+    return SendItem(path ?: name, size, uri.toString(), open)
 }
 
 private fun Context.folder(dir: DocumentFile, prefix: String): List<SendItem> = dir.listFiles().flatMap {
@@ -247,9 +254,13 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
     val view = LocalView.current
     SideEffect { view.keepScreenOn = c.progress != null }
 
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { context.keep(it) }
+        context.sendUris(uris)
+    }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val dir = uri?.let { DocumentFile.fromTreeUri(context, it) } ?: return@rememberLauncherForActivityResult
+        context.keep(uri)
         Thread {
             runCatching { context.folder(dir, dir.name ?: "papka") }
                 .onSuccess { context.app.deliver(it) }.onFailure { c.status = "Papkani o'qib bo'lmadi" }

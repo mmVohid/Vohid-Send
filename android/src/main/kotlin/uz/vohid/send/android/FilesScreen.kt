@@ -5,9 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -109,23 +112,27 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
         if (groups.isEmpty()) item { Hint("Bu yerda hali fayl yo'q.") }
         groups.forEach { (title, entries) ->
             item { SectionTitle(title) }
-            item { FileGroup(entries) }
+            item { FileGroup(c, entries) }
         }
     }
 }
 
 @Composable
-fun FileGroup(entries: List<Entry>) = Group {
+fun FileGroup(c: Controller, entries: List<Entry>) = Group {
     entries.forEachIndexed { i, entry ->
         if (i > 0) Separator()
-        FileRow(entry)
+        key(entry) { FileRow(c, entry) }
     }
 }
 
-/** Bir qatorli fayl: tur belgisi, nomi, holati, o'lchami, vaqti. Bosilsa ochiladi yoki nusxalanadi. */
+/** Bir qatorli fayl: tur belgisi, nomi, holati, o'lchami, vaqti. Bosilsa ochiladi yoki nusxalanadi, bosib turilsa menyu. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(entry: Entry) {
+private fun FileRow(c: Controller, entry: Entry) {
     val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val available = entry.text != null || entry.uri != null
     val action: (() -> Unit)? = when {
         entry.text != null -> ({ copyText(context, entry.text!!) })
         entry.uri != null -> ({ open(context, entry.uri!!) })
@@ -137,9 +144,11 @@ private fun FileRow(entry: Entry) {
         if (entry.time > 0) entry.localTime().format(DateTimeFormatter.ofPattern("HH:mm")) else null,
         if (entry.text != null) "nusxalash" else null,
     ).joinToString(" · ")
+    Box {
     Row(
         Modifier.fillMaxWidth()
-            .then(if (action == null) Modifier else Modifier.clickable(role = Role.Button, onClick = action))
+            .combinedClickable(role = Role.Button, onClick = { action?.invoke() }, onLongClick = { menu = true },
+                onLongClickLabel = "Menyu")
             .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -154,7 +163,69 @@ private fun FileRow(entry: Entry) {
             Hint(details)
         }
     }
+        DropdownMenu(menu, { menu = false }) {
+            if (available) {
+                DropdownMenuItem({ Text("Ulashish") }, { menu = false; share(context, entry) })
+                DropdownMenuItem({ Text(if (entry.isSent) "Qayta yuborish" else "Kompyuterga yuborish") },
+                    { menu = false; resend(context, entry) })
+            }
+            DropdownMenuItem({ Text("O'chirish", color = Danger) }, { menu = false; confirm = true })
+        }
+    }
+
+    if (confirm) {
+        // Faqat kelgan fayl o'chirilishi mumkin: yuborilganlar foydalanuvchining asl fayllari
+        val file = entry.uri.takeIf { !entry.isSent }
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("O'chirilsinmi?") },
+            text = { Text(entry.title.substringAfterLast('/'), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton({ confirm = false; c.remove(entry) }) { Text("Faqat ro'yxatdan") }
+                    if (file != null) TextButton({
+                        confirm = false
+                        if (delete(context, file)) c.remove(entry)
+                        else Toast.makeText(context, "Faylni o'chirib bo'lmadi", Toast.LENGTH_SHORT).show()
+                    }) { Text("Faylni ham o'chirish", color = Danger) }
+                }
+            },
+            dismissButton = { TextButton({ confirm = false }) { Text("Bekor qilish") } },
+        )
+    }
 }
+
+private fun share(context: Context, entry: Entry) {
+    val intent = Intent(Intent.ACTION_SEND)
+    val text = entry.text
+    if (text != null) intent.setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    else {
+        val uri = Uri.parse(entry.uri ?: return)
+        intent.setType(context.contentResolver.getType(uri) ?: "*/*").putExtra(Intent.EXTRA_STREAM, uri)
+        intent.clipData = ClipData.newRawUri("", uri)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching { context.startActivity(Intent.createChooser(intent, "Ulashish")) }
+        .onFailure { Toast.makeText(context, "Ulashib bo'lmadi", Toast.LENGTH_SHORT).show() }
+}
+
+private fun resend(context: Context, entry: Entry) {
+    val app = context.applicationContext as App
+    entry.text?.let { app.deliverText(it); return }
+    val uri = Uri.parse(entry.uri ?: return)
+    Thread {
+        runCatching { context.item(uri, entry.title) }
+            .onSuccess { app.deliver(listOf(it)) }
+            .onFailure { app.controller.status = "Faylni endi o'qib bo'lmaydi, qaytadan tanlang" }
+    }.start()
+    Toast.makeText(context, "Navbatga qo'shildi", Toast.LENGTH_SHORT).show()
+}
+
+private fun delete(context: Context, location: String): Boolean = runCatching {
+    val uri = Uri.parse(location)
+    if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.deleteDocument(context.contentResolver, uri)
+    else context.contentResolver.delete(uri, null, null) > 0
+}.getOrDefault(false)
 
 private fun copyText(context: Context, value: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", value))

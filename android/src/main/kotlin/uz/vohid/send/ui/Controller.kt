@@ -7,7 +7,8 @@ import androidx.compose.runtime.setValue
 import uz.vohid.send.*
 import java.io.InputStream
 
-class SendItem(val path: String, val size: Long, val open: () -> InputStream)
+/** [uri] keyin qayta yuborish va ulashish uchun. */
+class SendItem(val path: String, val size: Long, val uri: String? = null, val open: () -> InputStream)
 data class Progress(val name: String, val done: Long, val total: Long, val speed: Long)
 /** Tarix yozuvi. [time] = 0 eski yozuvlarda, [size] = -1 noma'lum. [text] diskka yozilmaydi. */
 data class Entry(
@@ -71,6 +72,12 @@ class Controller(
     fun record(entry: Entry) {
         history.add(0, entry)
         while (history.size > 100) history.removeAt(history.lastIndex)
+        save()
+    }
+
+    @Synchronized
+    fun remove(entry: Entry) {
+        history.remove(entry)
         save()
     }
 

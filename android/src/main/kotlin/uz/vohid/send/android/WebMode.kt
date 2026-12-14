@@ -81,7 +81,7 @@ class WebMode(private val app: App, private val controller: Controller) {
 
     fun add(items: List<SendItem>) = items.forEach {
         server?.add(Shared(it.path, it.size, open = it.open))
-        controller.record(Entry(it.path, "Qo'shildi", size = it.size))
+        controller.record(Entry(it.path, "Qo'shildi", size = it.size, uri = it.uri))
     }
 
     fun addText(text: String) {
