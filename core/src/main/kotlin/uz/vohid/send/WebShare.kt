@@ -124,6 +124,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         host.onStopped(reason)
     }
 
+    private val sends = AtomicInteger()
+
     fun add(item: Shared) {
         outbox.add(item)
         lastActivity = System.currentTimeMillis()
@@ -326,11 +328,30 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         val item = r.query["id"]?.toIntOrNull()?.let { outbox.getOrNull(it) }
         val opener = item?.open ?: return reply(out, "404 Not Found")
         val name = URLEncoder.encode(item.name.substringAfterLast('/'), "UTF-8").replace("+", "%20")
-        opener().use { source ->
-            head(out, "200 OK", "application/octet-stream", item.size,
-                "Content-Disposition: attachment; filename*=UTF-8''$name\r\n")
-            // Fayl o'lchami o'zgargan bo'lsa, ulanish qayta ishlatilmaydi
-            if (source.copyTo(out, 256 * 1024) != item.size) (out as Reply).keep = false
+        val key = sends.incrementAndGet()
+        try {
+            opener().use { source ->
+                head(out, "200 OK", "application/octet-stream", item.size,
+                    "Content-Disposition: attachment; filename*=UTF-8''$name\r\n")
+                val sent = send(source, out) { host.onSending(key, item.name, it, item.size) }
+                // Fayl o'lchami o'zgargan bo'lsa, ulanish qayta ishlatilmaydi
+                if (sent != item.size) (out as Reply).keep = false
+            }
+        } finally {
+            host.onSent(key)
+        }
+    }
+
+    private fun send(source: InputStream, out: OutputStream, report: (Long) -> Unit): Long {
+        val buf = ByteArray(256 * 1024)
+        var sent = 0L
+        while (true) {
+            val n = source.read(buf)
+            if (n < 0) return sent
+            out.write(buf, 0, n)
+            sent += n
+            lastActivity = System.currentTimeMillis()
+            report(sent)
         }
     }
 
@@ -339,16 +360,24 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         head(out, "200 OK", "application/zip", null, "Content-Disposition: attachment; filename=VohidSend.zip\r\n")
         val zip = ZipOutputStream(out)
         val used = HashSet<String>()
+        val key = sends.incrementAndGet()
+        val total = outbox.filter { it.open != null }.sumOf { it.size }
+        var done = 0L
+        try {
         for (item in outbox) {
             val open = item.open ?: continue
             var name = safeRelativePath(item.name)
             var n = 1
             while (!used.add(name)) name = "${n++}_${safeRelativePath(item.name)}"
             zip.putNextEntry(ZipEntry(name))
-            open().use { it.copyTo(zip, 64 * 1024) }
+            val before = done
+            done += open().use { source -> send(source, zip) { host.onSending(key, "VohidSend.zip", before + it, total) } }
             zip.closeEntry()
         }
         zip.finish()
+        } finally {
+            host.onSent(key)
+        }
     }
 
     private fun id(r: Request) = r.query["id"]?.takeIf { it.length in 1..64 }

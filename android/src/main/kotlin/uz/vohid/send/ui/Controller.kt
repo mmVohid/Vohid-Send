@@ -44,6 +44,7 @@ class Controller(
 
     var theme by mutableStateOf(store.get("theme")?.ifEmpty { null }); private set
     var progress by mutableStateOf<Progress?>(null); private set
+    var sending by mutableStateOf<Progress?>(null); private set
     var status by mutableStateOf("")
     val history = mutableStateListOf<Entry>().apply { addAll(load()) }
     var onReceived: (Entry) -> Unit = {}
@@ -142,6 +143,44 @@ class Controller(
 
     override fun onFileDone(name: String) {
         progress = null
+    }
+
+    /** Kompyuterga berilayotganlar: bir nechtasi bo'lsa bitta umumiy foiz. */
+    private val active = LinkedHashMap<Int, Progress>()
+    private var sendStarted = 0L
+    private var sentBytes = 0L
+    private var sentTotal = 0L
+    private var sentCount = 0
+
+    @Synchronized
+    override fun onSending(id: Int, name: String, done: Long, total: Long) {
+        if (active.isEmpty()) {
+            sendStarted = System.currentTimeMillis()
+            sentBytes = 0; sentTotal = 0; sentCount = 0
+        }
+        active[id] = Progress(name, done, total, 0)
+        showSending()
+    }
+
+    @Synchronized
+    override fun onSent(id: Int) {
+        val last = active.remove(id) ?: return
+        sentBytes += last.done
+        sentTotal += last.total
+        sentCount++
+        if (active.isEmpty()) sending = null else showSending()
+    }
+
+    private fun showSending() {
+        val done = sentBytes + active.values.sumOf { it.done }
+        val total = sentTotal + active.values.sumOf { it.total }
+        val count = sentCount + active.size
+        val name = if (count == 1) active.values.first().name.substringAfterLast('/') else tr("$count ta fayl", "$count files")
+        val old = sending
+        // Har bo'lakda emas, foiz o'zgarganda yangilanadi
+        if (old != null && old.name == name && old.total == total && old.done * 100 / total.coerceAtLeast(1) == done * 100 / total.coerceAtLeast(1)) return
+        val elapsed = System.currentTimeMillis() - sendStarted
+        sending = Progress(name, done, total, if (elapsed > 500) done * 1000 / elapsed else 0)
     }
 
     override fun onPaused(name: String) {

@@ -160,7 +160,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
             Text(label,
                 Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
                     .background(if (on) Line else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(value) }.padding(vertical = 12.dp),
+                    .clickable(role = Role.Tab) { onSelect(value) }.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
                 textAlign = TextAlign.Center, fontSize = 14.sp,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         }
@@ -169,7 +169,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
 /** Ichki ekranlardagi "‹ Orqaga". */
 @Composable
 fun BackLink(onBack: () -> Unit) = Box(
-    Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onBack).padding(end = 16.dp),
+    Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onBack).padding(end = 16.dp),
     contentAlignment = Alignment.CenterStart,
 ) {
     Text("‹ " + tr("Orqaga", "Back"), color = Accent, fontSize = 17.sp)

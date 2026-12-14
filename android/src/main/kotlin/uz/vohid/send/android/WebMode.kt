@@ -89,7 +89,39 @@ class WebMode(private val app: App, private val controller: Controller) {
         controller.record(Entry(text.take(60), "Qo'shildi", isText = true))
     }
 
+    private val notice = Any()
+    private var noticedAt = 0L
+    private var noticed = false
+
+    /** Bildirishnomada uzatish foizi; tugagach odatdagi matn qaytadi. */
+    private fun report() = synchronized(notice) {
+        if (!running || pending != null) return@synchronized
+        val incoming = controller.progress
+        val p = incoming ?: controller.sending
+        if (p == null) {
+            if (noticed) WebService.show(app, WebService.on())
+            noticed = false
+            return@synchronized
+        }
+        val now = System.currentTimeMillis()
+        // Android tez-tez yangilashni tashlab yuboradi
+        if (noticed && now - noticedAt < 500) return@synchronized
+        noticedAt = now
+        noticed = true
+        val label = if (incoming != null) tr("Qabul qilinmoqda", "Receiving") else tr("Yuborilmoqda", "Sending")
+        val percent = (p.done * 100 / p.total.coerceAtLeast(1)).toInt()
+        val left = if (p.speed > 0) " · ${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} " + tr("qoldi", "left") else ""
+        WebService.show(app, "$label: $percent%$left", percent)
+    }
+
     private val host = object : WebHost, Inbox by controller {
+        override fun onProgress(name: String, done: Long, total: Long) { controller.onProgress(name, done, total); report() }
+        override fun onFileDone(name: String) { controller.onFileDone(name); report() }
+        override fun onPaused(name: String) { controller.onPaused(name); report() }
+        override fun onError(message: String) { controller.onError(message); report() }
+        override fun onSending(id: Int, name: String, done: Long, total: Long) { controller.onSending(id, name, done, total); report() }
+        override fun onSent(id: Int) { controller.onSent(id); report() }
+
         override fun freeSpace(): Long? = app.freeSpace()
 
         override fun approve(address: String, number: String): Boolean {
@@ -104,7 +136,7 @@ class WebMode(private val app: App, private val controller: Controller) {
 
         override fun onStopped(reason: String) {
             server = null
-            session = null
+            synchronized(notice) { session = null }
             message = reason
             app.stopService(Intent(app, WebService::class.java))
             WebTile.refresh(app)

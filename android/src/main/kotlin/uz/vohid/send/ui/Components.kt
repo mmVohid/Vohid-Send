@@ -108,14 +108,14 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     }
 
 @Composable
-fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
+fun TransferCard(p: Progress, label: String) = GlassCard(Modifier.fillMaxWidth()) {
     val fraction = if (p.total == 0L) 1f else p.done.toFloat() / p.total
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
         Text("${(fraction * 100).toInt()}%")
     }
     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(8.dp))
-    Hint(tr("Qabul qilinmoqda", "Receiving") + " · ${size(p.done)} / ${size(p.total)}")
+    Hint("$label · ${size(p.done)} / ${size(p.total)}")
     if (p.speed > 0) Hint("${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} " + tr("qoldi", "left"))
 }
 

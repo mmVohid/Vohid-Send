@@ -7,8 +7,8 @@ android {
         applicationId = "uz.vohid.send"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.22.0"
+        versionCode = 28
+        versionName = "1.23.0"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 

@@ -61,10 +61,10 @@ class WebService : Service() {
         private const val CHANNEL = "web"
         private const val STOP = "uz.vohid.send.STOP"
 
-        fun show(context: Context, text: String) =
-            context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, text))
+        fun show(context: Context, text: String, percent: Int? = null) =
+            context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, text, percent))
 
-        private fun notification(context: Context, text: String): Notification {
+        private fun notification(context: Context, text: String, percent: Int? = null): Notification {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, tr("Brauzer rejimi", "Browser mode"), NotificationManager.IMPORTANCE_DEFAULT)
                     .apply { setSound(null, null) })
@@ -80,6 +80,7 @@ class WebService : Service() {
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
+                .apply { if (percent != null) setProgress(100, percent, false) }
                 .addAction(Notification.Action.Builder(null, tr("O'chirish", "Turn off"), stop).build())
                 .build()
         }

@@ -23,6 +23,10 @@ interface Inbox {
     fun onFileDone(name: String) {}
     /** Aloqa uzildi: qabul qilingan qismi saqlanib, davomi kutilmoqda. */
     fun onPaused(name: String) {}
+    /** Kompyuterga berilayotgan fayl; [id] bir vaqtdagi yuklashlarni ajratadi. */
+    fun onSending(id: Int, name: String, done: Long, total: Long) {}
+    /** Berish tugadi yoki uzildi. */
+    fun onSent(id: Int) {}
     fun onText(from: String, text: String)
     fun onError(message: String) {}
     /** Bo'sh joy (bayt); noma'lum bo'lsa null. */

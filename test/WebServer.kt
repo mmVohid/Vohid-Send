@@ -21,6 +21,8 @@ fun main(args: Array<String>) {
             override fun commit() = stream.close()
             override fun abort() { stream.close(); file.delete() }
         }
+        override fun onSending(id: Int, name: String, done: Long, total: Long) { if (done == total && System.getenv("SENDLOG") != null) println("SEND $id $done/$total") }
+        override fun onSent(id: Int) { if (System.getenv("SENDLOG") != null) println("SENT $id") }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
     }, english = args.getOrNull(2) == "en")
     val data = "Salom telefondan".toByteArray()

@@ -274,7 +274,7 @@ private fun SystemBars() {
 private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFiles: (String) -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = c.progress != null }
+    SideEffect { view.keepScreenOn = c.progress != null || c.sending != null }
 
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { context.keep(it) }
@@ -321,7 +321,8 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             }
             val note = web.message.ifEmpty { c.status }
             if (note.isNotEmpty()) item { Hint(note) }
-            c.progress?.let { p -> item { TransferCard(p) } }
+            c.progress?.let { p -> item { TransferCard(p, tr("Qabul qilinmoqda", "Receiving")) } }
+            c.sending?.let { p -> item { TransferCard(p, tr("Yuborilmoqda", "Sending")) } }
             if (session != null) {
                 item { AddressCard(session) }
                 item { SecurityCard(session.fingerprint) }

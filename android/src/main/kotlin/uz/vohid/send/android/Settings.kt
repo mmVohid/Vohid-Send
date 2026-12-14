@@ -64,7 +64,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 val label = tr("Yordam", "Help")
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(Blue)
+                    Modifier.size(48.dp).clip(CircleShape).background(Blue)
                         .clickable(role = Role.Button, onClick = onHelp).semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
                 ) { Text("?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
@@ -156,7 +156,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
                     else tr("Keyingi yoqishdan boshlab amal qiladi", "Applies the next time you turn it on")) {
                 Field(text, { value -> text = value.filter { it.isDigit() }.take(5) }, "Port", number = true)
                 Text(tr("Standart ($WEB_PORT)", "Default ($WEB_PORT)"), color = Accent, fontSize = 15.sp,
-                    modifier = Modifier.clickable(role = Role.Button) { text = WEB_PORT.toString() }.padding(12.dp))
+                    modifier = Modifier.clickable(role = Role.Button) { text = WEB_PORT.toString() }.padding(14.dp))
             }
         }
         Ask.FOLDER -> ActionSheet(tr("Fayllar shu yerga saqlanadi: ", "Files are saved to: ") + app.folderName, listOf(
