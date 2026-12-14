@@ -115,7 +115,7 @@ fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
         Text("${(fraction * 100).toInt()}%")
     }
     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(8.dp))
-    Hint("Qabul qilinmoqda · ${size(p.done)} / ${size(p.total)}")
-    if (p.speed > 0) Hint("${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} qoldi")
+    Hint(tr("Qabul qilinmoqda", "Receiving") + " · ${size(p.done)} / ${size(p.total)}")
+    if (p.speed > 0) Hint("${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} " + tr("qoldi", "left"))
 }
 

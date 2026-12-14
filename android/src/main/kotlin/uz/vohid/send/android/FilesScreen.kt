@@ -54,7 +54,7 @@ private val Entry.kind: Kind
 val Entry.isSent: Boolean
     get() = subtitle.contains("qo'shildi", ignoreCase = true) || subtitle.contains("yuborildi", ignoreCase = true)
 
-private val FILTERS = listOf("Barchasi", "Rasm", "Video", "Hujjat")
+private fun filters() = listOf(tr("Barchasi", "All"), tr("Rasm", "Photo"), tr("Video", "Video"), tr("Hujjat", "Docs"))
 
 private fun Entry.matches(filter: Int) = when (filter) {
     1 -> kind == Kind.IMAGE
@@ -66,11 +66,11 @@ private fun Entry.matches(filter: Int) = when (filter) {
 private fun Entry.localTime() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
 
 private fun day(entry: Entry): String {
-    if (entry.time == 0L) return "Oldinroq"
+    if (entry.time == 0L) return tr("Oldinroq", "Earlier")
     val date = entry.localTime().toLocalDate()
     return when (date) {
-        LocalDate.now() -> "Bugun"
-        LocalDate.now().minusDays(1) -> "Kecha"
+        LocalDate.now() -> tr("Bugun", "Today")
+        LocalDate.now().minusDays(1) -> tr("Kecha", "Yesterday")
         else -> date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
     }
 }
@@ -92,13 +92,13 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
                 TextButton(onBack, contentPadding = PaddingValues(0.dp)) {
                     Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Orqaga", fontSize = 17.sp)
+                    Text(tr("Orqaga", "Back"), fontSize = 17.sp)
                 }
             }
         }
         item {
             Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(3.dp)) {
-                FILTERS.forEachIndexed { i, name ->
+                filters().forEachIndexed { i, name ->
                     val selected = i == filter
                     Text(name,
                         Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
@@ -109,7 +109,7 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
                 }
             }
         }
-        if (groups.isEmpty()) item { Hint("Bu yerda hali fayl yo'q.") }
+        if (groups.isEmpty()) item { Hint(tr("Bu yerda hali fayl yo'q.", "No files here yet.")) }
         groups.forEach { (title, entries) ->
             item { SectionTitle(title) }
             item { FileGroup(c, entries) }
@@ -139,16 +139,17 @@ private fun FileRow(c: Controller, entry: Entry) {
         else -> null
     }
     val details = listOfNotNull(
-        entry.subtitle,
+        // Tarixda o'zbekcha saqlanadi, ko'rsatishda tarjima qilinadi
+        if (entry.isSent) tr("Qo'shildi", "Added") else tr("Qabul qilindi", "Received"),
         if (entry.size >= 0) size(entry.size) else null,
         if (entry.time > 0) entry.localTime().format(DateTimeFormatter.ofPattern("HH:mm")) else null,
-        if (entry.text != null) "nusxalash" else null,
+        if (entry.text != null) tr("nusxalash", "copy") else null,
     ).joinToString(" · ")
     Box {
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(role = Role.Button, onClick = { action?.invoke() }, onLongClick = { menu = true },
-                onLongClickLabel = "Menyu")
+                onLongClickLabel = tr("Menyu", "Menu"))
             .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,11 +166,11 @@ private fun FileRow(c: Controller, entry: Entry) {
     }
         DropdownMenu(menu, { menu = false }) {
             if (available) {
-                DropdownMenuItem({ Text("Ulashish") }, { menu = false; share(context, entry) })
-                DropdownMenuItem({ Text(if (entry.isSent) "Qayta yuborish" else "Kompyuterga yuborish") },
+                DropdownMenuItem({ Text(tr("Ulashish", "Share")) }, { menu = false; share(context, entry) })
+                DropdownMenuItem({ Text(if (entry.isSent) tr("Qayta yuborish", "Send again") else tr("Kompyuterga yuborish", "Send to computer")) },
                     { menu = false; resend(context, entry) })
             }
-            DropdownMenuItem({ Text("O'chirish", color = Danger) }, { menu = false; confirm = true })
+            DropdownMenuItem({ Text(tr("O'chirish", "Delete"), color = Danger) }, { menu = false; confirm = true })
         }
     }
 
@@ -178,19 +179,19 @@ private fun FileRow(c: Controller, entry: Entry) {
         val file = entry.uri.takeIf { !entry.isSent }
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("O'chirilsinmi?") },
+            title = { Text(tr("O'chirilsinmi?", "Delete?")) },
             text = { Text(entry.title.substringAfterLast('/'), maxLines = 2, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    TextButton({ confirm = false; c.remove(entry) }) { Text("Faqat ro'yxatdan") }
+                    TextButton({ confirm = false; c.remove(entry) }) { Text(tr("Faqat ro'yxatdan", "From list only")) }
                     if (file != null) TextButton({
                         confirm = false
                         if (delete(context, file)) c.remove(entry)
-                        else Toast.makeText(context, "Faylni o'chirib bo'lmadi", Toast.LENGTH_SHORT).show()
-                    }) { Text("Faylni ham o'chirish", color = Danger) }
+                        else Toast.makeText(context, tr("Faylni o'chirib bo'lmadi", "Couldn't delete the file"), Toast.LENGTH_SHORT).show()
+                    }) { Text(tr("Faylni ham o'chirish", "Delete file too"), color = Danger) }
                 }
             },
-            dismissButton = { TextButton({ confirm = false }) { Text("Bekor qilish") } },
+            dismissButton = { TextButton({ confirm = false }) { Text(tr("Bekor qilish", "Cancel")) } },
         )
     }
 }
@@ -205,8 +206,8 @@ private fun share(context: Context, entry: Entry) {
         intent.clipData = ClipData.newRawUri("", uri)
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, "Ulashish")) }
-        .onFailure { Toast.makeText(context, "Ulashib bo'lmadi", Toast.LENGTH_SHORT).show() }
+    runCatching { context.startActivity(Intent.createChooser(intent, tr("Ulashish", "Share"))) }
+        .onFailure { Toast.makeText(context, tr("Ulashib bo'lmadi", "Couldn't share"), Toast.LENGTH_SHORT).show() }
 }
 
 private fun resend(context: Context, entry: Entry) {
@@ -216,9 +217,9 @@ private fun resend(context: Context, entry: Entry) {
     Thread {
         runCatching { context.item(uri, entry.title) }
             .onSuccess { app.deliver(listOf(it)) }
-            .onFailure { app.controller.status = "Faylni endi o'qib bo'lmaydi, qaytadan tanlang" }
+            .onFailure { app.controller.status = tr("Faylni endi o'qib bo'lmaydi, qaytadan tanlang", "This file can't be read anymore, pick it again") }
     }.start()
-    Toast.makeText(context, "Navbatga qo'shildi", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, tr("Navbatga qo'shildi", "Added to queue"), Toast.LENGTH_SHORT).show()
 }
 
 private fun delete(context: Context, location: String): Boolean = runCatching {
@@ -229,7 +230,7 @@ private fun delete(context: Context, location: String): Boolean = runCatching {
 
 private fun copyText(context: Context, value: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", value))
-    Toast.makeText(context, "Nusxalandi", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, tr("Nusxalandi", "Copied"), Toast.LENGTH_SHORT).show()
 }
 
 private fun open(context: Context, location: String) {
@@ -238,5 +239,5 @@ private fun open(context: Context, location: String) {
         context.startActivity(Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, context.contentResolver.getType(uri))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }.onFailure { Toast.makeText(context, "Faylni ochib bo'lmadi", Toast.LENGTH_SHORT).show() }
+    }.onFailure { Toast.makeText(context, tr("Faylni ochib bo'lmadi", "Couldn't open the file"), Toast.LENGTH_SHORT).show() }
 }

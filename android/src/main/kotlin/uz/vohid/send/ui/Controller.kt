@@ -35,6 +35,13 @@ class Controller(
     var myName by mutableStateOf(store.get("name") ?: defaultName); private set
     var webMinutes by mutableStateOf(store.get("webMinutes")?.toIntOrNull() ?: 10); private set
     var webPort by mutableStateOf(store.get("webPort")?.toIntOrNull()?.takeIf { isUsablePort(it) } ?: WEB_PORT); private set
+    init { english = store.get("lang") == "en" }
+
+    fun chooseEnglish(value: Boolean) {
+        english = value
+        store.put("lang", if (value) "en" else "uz")
+    }
+
     var theme by mutableStateOf(store.get("theme")?.ifEmpty { null }); private set
     var progress by mutableStateOf<Progress?>(null); private set
     var status by mutableStateOf("")
@@ -140,7 +147,7 @@ class Controller(
     override fun onPaused(name: String) {
         progress = null
         lastPercent = -1
-        status = "Aloqa uzildi, davomi kutilmoqda"
+        status = tr("Aloqa uzildi, davomi kutilmoqda", "Connection lost, waiting to resume")
     }
 
     override fun onText(from: String, text: String) = received(Entry(text.take(60), "Qabul qilindi", text, isText = true))
@@ -152,7 +159,8 @@ class Controller(
 }
 
 fun timeLeft(seconds: Long): String =
-    if (seconds >= 60) "${seconds / 60} daqiqa ${seconds % 60} soniya" else "$seconds soniya"
+    if (seconds >= 60) tr("${seconds / 60} daqiqa ${seconds % 60} soniya", "${seconds / 60} min ${seconds % 60} s")
+    else tr("$seconds soniya", "$seconds s")
 
 fun size(bytes: Long): String = when {
     bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())

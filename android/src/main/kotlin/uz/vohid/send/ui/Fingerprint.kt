@@ -54,6 +54,6 @@ fun FingerprintView(fingerprint: String) {
                 fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
         }
     }
-    TextButton({ full = !full }) { Text(if (full) "To'liq izni yashirish" else "To'liq iz") }
+    TextButton({ full = !full }) { Text(if (full) tr("To'liq izni yashirish", "Hide full fingerprint") else tr("To'liq iz", "Full fingerprint")) }
     if (full) Text(fingerprint, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
 }

@@ -66,7 +66,10 @@ private class Reply(out: OutputStream, var keep: Boolean) : FilterOutputStream(o
 
 class WebShare(private val tls: SSLContext, private val host: WebHost,
                private val idleMillis: Long = 10 * 60_000L,
-               private val deviceName: String = "Telefon") {
+               private val deviceName: String = "Telefon",
+               private val english: Boolean = false) {
+    private fun t(uz: String, en: String) = if (english) en else uz
+
     val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
     private val outbox = CopyOnWriteArrayList<Shared>()
     private val partials = LinkedHashMap<String, Partial>()
@@ -97,7 +100,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             while (!s.isClosed) {
                 Thread.sleep(minOf(1000, idleMillis))
                 if (busy.get() == 0 && System.currentTimeMillis() - lastActivity > idleMillis)
-                    stop("${idleMillis / 60_000} daqiqa ishlatilmagani uchun o'chirildi")
+                    stop(t("${idleMillis / 60_000} daqiqa ishlatilmagani uchun o'chirildi",
+                    "Turned off after ${idleMillis / 60_000} min of inactivity"))
             }
         }
         return s.localPort
@@ -232,7 +236,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         if (r.method == "POST" && r.path == "/api/logout") {
             reply(out, "200 OK")
             out.flush()
-            return stop("Kompyuter ulanishni uzdi")
+            return stop(t("Kompyuter ulanishni uzdi", "The computer disconnected"))
         }
         lastActivity = System.currentTimeMillis()
         busy.incrementAndGet()
@@ -283,7 +287,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         if (shutDown) {
             reply(out, "429 Too Many Requests")
             out.flush()
-            return stop("Kod ko'p marta xato kiritildi, server o'chirildi")
+            return stop(t("Kod ko'p marta xato kiritildi, server o'chirildi", "Too many wrong codes, server turned off"))
         }
         val allowed = try { host.approve(address, number) } finally { asking = false }
         if (!allowed || server == null) {
@@ -300,7 +304,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         reply(out, "200 OK", extra = "Set-Cookie: vs=$fresh; Path=/; HttpOnly; Secure; SameSite=Strict\r\n")
     }
 
-    private fun page() = WEB_PAGE.replace("__DEVICE__",
+    private fun page() = WEB_PAGE.replace("__LANG__", if (english) "en" else "uz").replace("__DEVICE__",
         deviceName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
     private fun json(text: String) = buildString {
@@ -389,7 +393,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         if (id != null && synchronized(partials) { id in finished }) return reply(out, "200 OK")
         val free = host.freeSpace()
         if (free != null && size > free - SPARE_SPACE) {
-            host.onError("Qabul qilinmadi: telefonda joy yetarli emas")
+            host.onError(t("Qabul qilinmadi: telefonda joy yetarli emas", "Not received: not enough space on the phone"))
             return reply(out, "507 Insufficient Storage")
         }
         val part = synchronized(partials) {
@@ -430,7 +434,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         } catch (e: Exception) {
             synchronized(partials) { if (id != null) partials.remove(id) }
             part.file.abort()
-            host.onError("Qabul qilinmadi: ${e.message}")
+            host.onError(t("Qabul qilinmadi", "Not received") + ": ${e.message}")
             throw e
         }
         if (part.done == total) {
@@ -451,7 +455,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             } else part.busy = false
             drop
         }
-        if (dropped) host.onError("Qabul qilinmadi: ${name.substringAfterLast('/')}") else host.onPaused(name)
+        if (dropped) host.onError(t("Qabul qilinmadi", "Not received") + ": ${name.substringAfterLast('/')}") else host.onPaused(name)
         throw IOException("Fayl to'liq kelmadi")
     }
 }

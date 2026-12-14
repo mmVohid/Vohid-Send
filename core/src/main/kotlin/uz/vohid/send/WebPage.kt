@@ -2,7 +2,7 @@ package uz.vohid.send
 
 /** Kompyuter brauzerida ochiladigan sahifa. Tashqi resurs ishlatmaydi. */
 internal val WEB_PAGE = """<!doctype html>
-<html lang="uz">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -110,6 +110,47 @@ input[type=checkbox]:checked::after{left:21px}
 </dialog>
 </main>
 <script>
+var EN=document.documentElement.lang==='en';
+function tx(uz,en){return EN?en:uz}
+var WORDS={
+  "Ulangan":"Connected",
+  "Uzish":"Disconnect",
+  "Sozlamalar":"Settings",
+  "Telefondagi 6 xonali kodni kiriting":"Enter the 6-digit code shown on your phone",
+  "Ulanish kodi":"Connection code",
+  "Ulanish":"Connect",
+  "Ulanish tugadi":"Disconnected",
+  "Qayta ulanish uchun telefonda \"Yoqish\"ni bosing va sahifani yangilang.":"To reconnect, tap \"Turn on\" on the phone and reload this page.",
+  "Telefonga yuborish":"Send to phone",
+  "Fayllarni shu yerga sudrab tashlang":"Drag and drop files here",
+  "Rasmni Ctrl+V bilan ham qo'yishingiz mumkin":"You can also paste an image with Ctrl+V",
+  "Fayl tanlash":"Choose files",
+  "Papka tanlash":"Choose folder",
+  "Yuboriladigan matn":"Text to send",
+  "Matnni yuborish":"Send text",
+  "Telefondan kelgan":"From phone",
+  "Hammasini ZIP":"Download all (ZIP)",
+  "Telefonda fayl yoki matn qo'shing, shu yerda ko'rinadi.":"Add a file or text on the phone and it will appear here.",
+  "Yopish":"Close",
+  "Ko'rinish":"Appearance",
+  "Mavzu":"Theme",
+  "Avto":"Auto",
+  "Yorug'":"Light",
+  "Qorong'i":"Dark",
+  "Kelgan fayllar":"Received files",
+  "Avto yuklab olish":"Auto download",
+  "Kelishi bilan saqlanadi":"Saved as soon as it arrives",
+  "Ovozli signal":"Sound",
+  "Yuborish":"Sending",
+  "Enter bilan yuborish":"Send with Enter",
+  "O'chiq bo'lsa: Ctrl+Enter":"When off: Ctrl+Enter",
+  "Ctrl+V bilan rasm yuborish":"Send pasted images with Ctrl+V",
+  "Telefon":"Phone"};
+if(EN){
+  var walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),node;
+  while((node=walk.nextNode())){var key=node.nodeValue.trim();if(WORDS.hasOwnProperty(key))node.nodeValue=WORDS[key]}
+  document.querySelectorAll('[aria-label]').forEach(function(e){var k=e.getAttribute('aria-label');if(WORDS.hasOwnProperty(k))e.setAttribute('aria-label',WORDS[k])});
+}
 var by=function(id){return document.getElementById(id)};
 var H={'X-Vohid':'1'};
 var queue=[],current=null,paused=0,free=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
@@ -122,7 +163,8 @@ Object.keys(prefs).forEach(function(k){
   by(k).onchange=function(){prefs[k]=this.checked;write(k,this.checked?'1':'0');hints()};
 });
 function hints(){
-  by('text').placeholder='Matn yoki havola yozing ('+(prefs.enter?'Enter':'Ctrl+Enter')+' yuboradi)';
+  var key=prefs.enter?'Enter':'Ctrl+Enter';
+  by('text').placeholder=tx('Matn yoki havola yozing ('+key+' yuboradi)','Type text or a link ('+key+' sends)');
   by('pasteHint').hidden=!prefs.paste;
 }
 hints();
@@ -142,7 +184,7 @@ document.querySelectorAll('[data-theme-pick]').forEach(function(b){b.onclick=fun
 media.onchange=paint;paint();
 by('gear').onclick=function(){by('settings').showModal()};
 by('close').onclick=function(){by('settings').close()};
-function left(s){return s>=60?Math.floor(s/60)+' daqiqa '+s%60+' soniya':s+' soniya'}
+function left(s){return s>=60?Math.floor(s/60)+tx(' daqiqa ',' min ')+s%60+tx(' soniya',' s'):s+tx(' soniya',' s')}
 function size(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'}
 by('login').onsubmit=function(e){
   e.preventDefault();
@@ -151,21 +193,21 @@ by('login').onsubmit=function(e){
   // Telefonda ham shu son chiqadi: o'z so'rovingizni tasdiqlayotganingiz ko'rinadi
   var number=String(10+crypto.getRandomValues(new Uint8Array(1))[0]%90);
   by('match').textContent=number;by('matchBox').hidden=false;
-  by('loginStatus').textContent='Telefonda shu son chiqsa, ruxsat bering';
+  by('loginStatus').textContent=tx('Telefonda shu son chiqsa, ruxsat bering','If the phone shows this number, tap Allow');
   fetch('/api/login',{method:'POST',headers:H,body:by('code').value+' '+number}).then(function(r){
     by('matchBox').hidden=true;
     if(r.ok){by('login').hidden=true;by('app').hidden=false;by('pill').hidden=false;by('leave').hidden=false;timer=setInterval(refresh,2000);refresh();return}
-    var m={401:"Kod noto'g'ri",403:'Telefonda ruxsat berilmadi',409:'Boshqa kompyuter ulangan',429:'Juda ko\'p urinish. Telefonda o\'chirib, qaytadan yoqing'};
-    by('loginStatus').textContent=m[r.status]||'Ulanib bo\'lmadi';
-  }).catch(function(){by('matchBox').hidden=true;by('loginStatus').textContent="Telefonga ulanib bo'lmadi"});
+    var m={401:tx("Kod noto'g'ri",'Wrong code'),403:tx('Telefonda ruxsat berilmadi','Denied on the phone'),409:tx('Boshqa kompyuter ulangan','Another computer is connected'),429:tx("Juda ko'p urinish. Telefonda o'chirib, qaytadan yoqing",'Too many attempts. Turn it off and on again on the phone')};
+    by('loginStatus').textContent=m[r.status]||tx("Ulanib bo'lmadi",'Could not connect');
+  }).catch(function(){by('matchBox').hidden=true;by('loginStatus').textContent=tx("Telefonga ulanib bo'lmadi",'Could not reach the phone')});
 };
-function online(ok){by('pill').textContent=ok?'Ulangan':"Aloqa yo'q";by('pill').classList.toggle('off',!ok)}
+function online(ok){by('pill').textContent=ok?tx('Ulangan','Connected'):tx("Aloqa yo'q",'Offline');by('pill').classList.toggle('off',!ok)}
 function finish(){
   clearInterval(timer);queue=[];var job=current;current=null;if(job){clearTimeout(job.timer);if(job.xhr)job.xhr.abort()}
   by('app').hidden=true;by('gone').hidden=false;by('leave').hidden=true;online(false);
 }
 by('leave').onclick=function(){
-  if(!confirm("Uzilsinmi? Telefonda ham rejim o'chadi."))return;
+  if(!confirm(tx("Uzilsinmi? Telefonda ham rejim o'chadi.",'Disconnect? This also turns it off on the phone.')))return;
   fetch('/api/logout',{method:'POST',headers:H}).then(finish,finish);
 };
 function refresh(){
@@ -208,29 +250,29 @@ function add(i){
   var row=el('div','item'),label=el('span','name');
   if(i.text!==undefined){
     row.appendChild(badge(null));linkify(label,i.text);row.appendChild(label);
-    var b=el('button','icon');b.type='button';b.innerHTML=svg('copy');b.setAttribute('aria-label','Nusxalash');b.title='Nusxalash';
-    b.onclick=function(){navigator.clipboard.writeText(i.text).then(function(){by('status').textContent='Nusxalandi'})};
+    var b=el('button','icon');b.type='button';b.innerHTML=svg('copy');b.setAttribute('aria-label',tx('Nusxalash','Copy'));b.title=tx('Nusxalash','Copy');
+    b.onclick=function(){navigator.clipboard.writeText(i.text).then(function(){by('status').textContent=tx('Nusxalandi','Copied')})};
     row.appendChild(b);
   }else{
     row.appendChild(badge(i.name));label.textContent=i.name;label.appendChild(el('span','sub',size(i.size)));row.appendChild(label);
-    var a=el('a','btn icon');a.href='/api/file?id='+i.id;a.innerHTML=svg('down');a.setAttribute('aria-label','Yuklab olish: '+i.name);a.title='Yuklab olish';
+    var a=el('a','btn icon');a.href='/api/file?id='+i.id;a.innerHTML=svg('down');a.setAttribute('aria-label',tx('Yuklab olish: ','Download: ')+i.name);a.title=tx('Yuklab olish','Download');
     row.appendChild(a); // "download" atributi yo'q: o'z sertifikatimizda Chrome uni bekor qiladi
     if(prefs.auto)setTimeout(function(){a.click()},400*(i.id%10));
   }
   by('list').appendChild(row);
 }
-function count(){by('total').textContent=total>1?total+' fayldan '+done+' tasi tayyor':''}
+function count(){by('total').textContent=total>1?tx(total+' fayldan '+done+' tasi tayyor',done+' of '+total+' files done'):''}
 function enqueue(list){
   if(!current&&!queue.length&&!paused){by('queue').textContent='';total=0;done=0}
   Array.prototype.forEach.call(list,function(f){
     var name=f.webkitRelativePath||f.name;
-    var row=el('div','item'),label=el('span','name',name),state=el('span','sub','Navbatda'),bar=el('progress');
+    var row=el('div','item'),label=el('span','name',name),state=el('span','sub',tx('Navbatda','Queued')),bar=el('progress');
     bar.max=100;bar.value=0;bar.hidden=true;label.appendChild(state);label.appendChild(bar);
-    var cancel=el('button','icon');cancel.type='button';cancel.innerHTML=svg('x');cancel.setAttribute('aria-label','Bekor qilish: '+name);cancel.title='Bekor qilish';
-    var retry=el('button','ghost','Davom ettirish');retry.type='button';retry.hidden=true;
+    var cancel=el('button','icon');cancel.type='button';cancel.innerHTML=svg('x');cancel.setAttribute('aria-label',tx('Bekor qilish: ','Cancel: ')+name);cancel.title=tx('Bekor qilish','Cancel');
+    var retry=el('button','ghost',tx('Davom ettirish','Resume'));retry.type='button';retry.hidden=true;
     var job={file:f,name:name,state:state,bar:bar,cancel:cancel,retry:retry,last:0,id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
     cancel.onclick=function(){cancelJob(job)};
-    retry.onclick=function(){paused--;retry.hidden=true;state.textContent='Navbatda';queue.push(job);next()};
+    retry.onclick=function(){paused--;retry.hidden=true;state.textContent=tx('Navbatda','Queued');queue.push(job);next()};
     row.appendChild(badge(name));row.appendChild(label);row.appendChild(retry);row.appendChild(cancel);by('queue').appendChild(row);
     queue.push(job);total++;
   });
@@ -247,29 +289,29 @@ function next(){
   if(current||!queue.length)return;
   var job=queue.shift();
   if(free!==null&&!job.started&&job.file.size>free){
-    job.cancel.hidden=true;job.state.textContent="Telefonda joy yetarli emas";return next();
+    job.cancel.hidden=true;job.state.textContent=tx("Telefonda joy yetarli emas",'Not enough space on the phone');return next();
   }
   current=job;job.tries=0;
   if(job.started)resume(job);else send(job,0);
 }
 function send(job,offset){
   var f=job.file,began=Date.now(),x=new XMLHttpRequest(),aborted=false;
-  job.started=true;job.xhr=x;job.bar.hidden=false;job.state.textContent='Yuborilmoqda';
+  job.started=true;job.xhr=x;job.bar.hidden=false;job.state.textContent=tx('Yuborilmoqda','Sending');
   x.open('POST','/api/upload?name='+encodeURIComponent(job.name)+'&id='+job.id+'&offset='+offset);
   x.setRequestHeader('X-Vohid','1');
   x.upload.onprogress=function(e){
     if(!e.lengthComputable)return;
     var got=offset+e.loaded,p=f.size?Math.floor(got*100/f.size):100,sec=(Date.now()-began)/1000,text=p+'% · '+size(got)+' / '+size(f.size);
-    if(sec>0.5){var v=e.loaded/sec;text+=' · '+size(v)+'/s · '+left(Math.ceil((f.size-got)/v))+' qoldi'}
+    if(sec>0.5){var v=e.loaded/sec;text+=' · '+size(v)+'/s · '+left(Math.ceil((f.size-got)/v))+tx(' qoldi',' left')}
     job.bar.value=p;job.state.textContent=text;
   };
   x.onabort=function(){aborted=true};
   x.onloadend=function(){
     if(aborted||current!==job)return;
     job.xhr=null;
-    if(x.status===200)end(job,'Yuborildi',true);
+    if(x.status===200)end(job,tx('Yuborildi','Sent'),true);
     else if(x.status===401)finish();
-    else if(x.status===507)end(job,'Telefonda joy yetarli emas',false);
+    else if(x.status===507)end(job,tx('Telefonda joy yetarli emas','Not enough space on the phone'),false);
     else retryLater(job);
   };
   x.send(offset?f.slice(offset):f);
@@ -279,9 +321,9 @@ function retryLater(job){
   if(current!==job)return;
   if(++job.tries>20){
     current=null;paused++;job.bar.hidden=true;job.retry.hidden=false;
-    job.state.textContent='Uzilib qoldi';status(job,'Uzilib qoldi');next();return;
+    job.state.textContent=tx('Uzilib qoldi','Interrupted');status(job,tx('Uzilib qoldi','Interrupted'));next();return;
   }
-  job.state.textContent="Aloqa uzildi, qayta ulanilmoqda...";
+  job.state.textContent=tx("Aloqa uzildi, qayta ulanilmoqda...",'Connection lost, reconnecting...');
   job.timer=setTimeout(function(){resume(job)},3000);
 }
 function resume(job){
@@ -292,7 +334,7 @@ function resume(job){
     return r.text().then(function(t){
       if(current!==job)return;
       var n=Number(t);
-      if(n<0){end(job,'Yuborildi',true);return}
+      if(n<0){end(job,tx('Yuborildi','Sent'),true);return}
       if(n>job.last){job.last=n;job.tries=0}
       send(job,n);
     });
@@ -304,7 +346,7 @@ function cancelJob(job){
   if(current===job){current=null;clearTimeout(job.timer);if(job.xhr)job.xhr.abort()}
   if(!job.retry.hidden){paused--;job.retry.hidden=true}
   if(job.started)fetch('/api/cancel?id='+job.id,{method:'POST',headers:H}).catch(function(){});
-  total--;job.bar.hidden=true;job.cancel.hidden=true;job.state.textContent='Bekor qilindi';status(job,'Bekor qilindi');
+  total--;job.bar.hidden=true;job.cancel.hidden=true;job.state.textContent=tx('Bekor qilindi','Cancelled');status(job,tx('Bekor qilindi','Cancelled'));
   count();next();
 }
 by('pickFiles').onclick=function(){by('files').click()};
@@ -313,7 +355,7 @@ by('files').onchange=by('folder').onchange=function(){enqueue(this.files);this.v
 function sendText(){
   var t=by('text').value;if(!t.trim())return;
   fetch('/api/text',{method:'POST',headers:H,body:t}).then(function(r){
-    by('status').textContent=r.ok?'Matn yuborildi':'Matn yuborilmadi (juda uzun bo\'lishi mumkin)';
+    by('status').textContent=r.ok?tx('Matn yuborildi','Text sent'):tx("Matn yuborilmadi (juda uzun bo'lishi mumkin)",'Text not sent (it may be too long)');
     if(r.ok)by('text').value='';
   }).catch(function(){online(false)});
 }

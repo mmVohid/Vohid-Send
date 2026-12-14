@@ -48,14 +48,14 @@ class WebMode(private val app: App, private val controller: Controller) {
         Thread {
             try {
                 val (tls, print) = tls()
-                val web = WebShare(tls, host, controller.webMinutes * 60_000L, controller.myName)
+                val web = WebShare(tls, host, controller.webMinutes * 60_000L, controller.myName, english)
                 val port = web.start(controller.webPort)
                 server = web
                 val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
                 session = WebSession(urls, web.code, print)
                 app.startForegroundService(Intent(app, WebService::class.java))
             } catch (e: Exception) {
-                message = "Server yoqilmadi: ${e.message}"
+                message = tr("Server yoqilmadi", "Couldn't start the server") + ": ${e.message}"
             }
             val jobs = synchronized(queued) {
                 starting = false
@@ -85,7 +85,7 @@ class WebMode(private val app: App, private val controller: Controller) {
     }
 
     fun addText(text: String) {
-        server?.add(Shared("Matn", 0, text))
+        server?.add(Shared(tr("Matn", "Text"), 0, text))
         controller.record(Entry(text.take(60), "Qo'shildi", isText = true))
     }
 
@@ -95,10 +95,10 @@ class WebMode(private val app: App, private val controller: Controller) {
         override fun approve(address: String, number: String): Boolean {
             answer.clear()
             pending = Request(address, number)
-            WebService.show(app, "Kompyuter ulanmoqchi. Ruxsat berish uchun bosing")
+            WebService.show(app, tr("Kompyuter ulanmoqchi. Ruxsat berish uchun bosing", "A computer wants to connect. Tap to allow"))
             val allowed = answer.poll(60, TimeUnit.SECONDS) == true
             pending = null
-            if (running) WebService.show(app, WebService.ON)
+            if (running) WebService.show(app, WebService.on())
             return allowed
         }
 

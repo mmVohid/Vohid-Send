@@ -22,7 +22,7 @@ fun main(args: Array<String>) {
             override fun abort() { stream.close(); file.delete() }
         }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
-    })
+    }, english = args.getOrNull(2) == "en")
     val data = "Salom telefondan".toByteArray()
     web.add(Shared("salom.txt", data.size.toLong()) { ByteArrayInputStream(data) })
     web.add(Shared("papka/ikkinchi o‘zbek.txt", data.size.toLong()) { ByteArrayInputStream(data) })

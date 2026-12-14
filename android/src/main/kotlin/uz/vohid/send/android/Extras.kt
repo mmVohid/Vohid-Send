@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import uz.vohid.send.ui.Entry
+import uz.vohid.send.ui.tr
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CHANNEL = "received"
@@ -23,7 +24,7 @@ private val nextId = AtomicInteger(100)
 /** Fayl yoki matn kelganini bildiradi. Bosilsa fayl ochiladi, matn bo'lsa ro'yxat ochiladi. */
 fun notifyReceived(context: Context, entry: Entry) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Kelgan fayllar", NotificationManager.IMPORTANCE_DEFAULT))
+    manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Kelgan fayllar", "Received files"), NotificationManager.IMPORTANCE_DEFAULT))
     val id = nextId.incrementAndGet()
     val intent = entry.uri?.let(Uri::parse)?.let {
         Intent(Intent.ACTION_VIEW).setDataAndType(it, context.contentResolver.getType(it))
@@ -34,9 +35,9 @@ fun notifyReceived(context: Context, entry: Entry) {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     manager.notify(id, Notification.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.ic_down)
-        .setContentTitle(if (entry.isText) "Matn keldi" else "Fayl keldi")
+        .setContentTitle(if (entry.isText) tr("Matn keldi", "Text received") else tr("Fayl keldi", "File received"))
         // Matnning o'zi qulflangan ekranda ko'rinmasin
-        .setContentText(if (entry.isText) "Ko'rish uchun bosing" else entry.title.substringAfterLast('/'))
+        .setContentText(if (entry.isText) tr("Ko'rish uchun bosing", "Tap to view") else entry.title.substringAfterLast('/'))
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setContentIntent(open)
         .setAutoCancel(true)

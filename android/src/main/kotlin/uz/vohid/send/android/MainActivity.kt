@@ -48,7 +48,7 @@ import androidx.documentfile.provider.DocumentFile
 import uz.vohid.send.IncomingFile
 import uz.vohid.send.ui.*
 
-const val NOT_CONNECTED = "Avval brauzer rejimini yoqing"
+val NOT_CONNECTED get() = tr("Avval brauzer rejimini yoqing", "Turn on browser mode first")
 
 class App : Application() {
     val controller by lazy {
@@ -86,13 +86,13 @@ class App : Application() {
     /** Foydalanuvchi tanlagan papkaga yozish. */
     private fun incomingTo(tree: Uri, path: String): IncomingFile {
         var dir = DocumentFile.fromTreeUri(this, tree)?.takeIf { it.canWrite() }
-            ?: error("Tanlangan papkaga yozib bo'lmadi. Sozlamalardan qayta tanlang")
+            ?: error(tr("Tanlangan papkaga yozib bo'lmadi. Sozlamalardan qayta tanlang", "Can't write to the chosen folder. Pick it again in Settings"))
         path.split('/').dropLast(1).forEach { part ->
-            dir = dir.findFile(part)?.takeIf { it.isDirectory } ?: dir.createDirectory(part) ?: error("Papka yaratilmadi")
+            dir = dir.findFile(part)?.takeIf { it.isDirectory } ?: dir.createDirectory(part) ?: error(tr("Papka yaratilmadi", "Couldn't create the folder"))
         }
         val name = path.substringAfterLast('/')
-        val file = dir.createFile(mime(name), name) ?: error("Faylni yaratib bo'lmadi")
-        val out = contentResolver.openOutputStream(file.uri) ?: error("Faylni ochib bo'lmadi")
+        val file = dir.createFile(mime(name), name) ?: error(tr("Faylni yaratib bo'lmadi", "Couldn't create the file"))
+        val out = contentResolver.openOutputStream(file.uri) ?: error(tr("Faylni ochib bo'lmadi", "Couldn't open the file"))
         return object : IncomingFile {
             override val stream = out
             override val location = file.uri.toString()
@@ -124,8 +124,8 @@ class App : Application() {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("Faylni yaratib bo'lmadi")
-        val out = contentResolver.openOutputStream(uri) ?: error("Faylni ochib bo'lmadi")
+            ?: error(tr("Faylni yaratib bo'lmadi", "Couldn't create the file"))
+        val out = contentResolver.openOutputStream(uri) ?: error(tr("Faylni ochib bo'lmadi", "Couldn't open the file"))
         return object : IncomingFile {
             override val stream = out
             override val location = uri.toString()
@@ -154,7 +154,7 @@ internal fun Context.item(uri: Uri, path: String? = null): SendItem {
             if (!it.isNull(1)) size = it.getLong(1)
         }
     }
-    val open = { contentResolver.openInputStream(uri) ?: error("Faylni o'qib bo'lmadi") }
+    val open = { contentResolver.openInputStream(uri) ?: error(tr("Faylni o'qib bo'lmadi", "Couldn't read the file")) }
     if (size < 0) size = open().use { input ->
         val buf = ByteArray(65536)
         generateSequence { input.read(buf).takeIf { it >= 0 } }.sumOf { it.toLong() }
@@ -172,7 +172,7 @@ private val Context.app get() = applicationContext as App
 private fun Context.sendUris(uris: List<Uri>) {
     if (uris.isNotEmpty()) Thread {
         runCatching { uris.map { item(it) } }.onSuccess { app.deliver(it) }
-            .onFailure { app.controller.status = "Faylni o'qib bo'lmadi" }
+            .onFailure { app.controller.status = tr("Faylni o'qib bo'lmadi", "Couldn't read the file") }
     }.start()
 }
 
@@ -262,8 +262,8 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
         val dir = uri?.let { DocumentFile.fromTreeUri(context, it) } ?: return@rememberLauncherForActivityResult
         context.keep(uri)
         Thread {
-            runCatching { context.folder(dir, dir.name ?: "papka") }
-                .onSuccess { context.app.deliver(it) }.onFailure { c.status = "Papkani o'qib bo'lmadi" }
+            runCatching { context.folder(dir, dir.name ?: tr("papka", "folder")) }
+                .onSuccess { context.app.deliver(it) }.onFailure { c.status = tr("Papkani o'qib bo'lmadi", "Couldn't read the folder") }
         }.start()
     }
     var writing by remember { mutableStateOf(false) }
@@ -284,31 +284,31 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Title("Vohid Send") }
-                    IconButton(openSettings) { Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent) }
+                    IconButton(openSettings) { Icon(painterResource(R.drawable.ic_settings), tr("Sozlamalar", "Settings"), tint = Accent) }
                 }
             }
             item { Status(web) }
             val note = web.message.ifEmpty { c.status }
-                .ifEmpty { if (session == null) "Telefon va kompyuter bitta Wi-Fi'da bo'lsin." else "" }
+                .ifEmpty { if (session == null) tr("Telefon va kompyuter bitta Wi-Fi'da bo'lsin.", "Keep the phone and computer on the same Wi-Fi.") else "" }
             if (note.isNotEmpty()) item { Hint(note) }
             c.progress?.let { p -> item { TransferCard(p) } }
             if (session != null) {
                 item { AddressCard(session) }
                 item { SecurityCard(session.fingerprint) }
             }
-            item { SectionTitle("Yuborish") }
+            item { SectionTitle(tr("Yuborish", "Send")) }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SendTile(R.drawable.ic_file, Blue, "Fayl") { ready { files.launch(arrayOf("*/*")) } }
-                    SendTile(R.drawable.ic_image, Green, "Rasm") { ready { files.launch(arrayOf("image/*", "video/*")) } }
-                    SendTile(R.drawable.ic_text, Orange, "Matn") { ready { writing = true } }
-                    SendTile(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
+                    SendTile(R.drawable.ic_file, Blue, tr("Fayl", "File")) { ready { files.launch(arrayOf("*/*")) } }
+                    SendTile(R.drawable.ic_image, Green, tr("Rasm", "Photo")) { ready { files.launch(arrayOf("image/*", "video/*")) } }
+                    SendTile(R.drawable.ic_text, Orange, tr("Matn", "Text")) { ready { writing = true } }
+                    SendTile(R.drawable.ic_folder, Purple, tr("Papka", "Folder")) { ready { tree.launch(null) } }
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilesTile(R.drawable.ic_up, Accent, "Yuborgan") { openFiles("sent") }
-                    FilesTile(R.drawable.ic_down, Success, "Kelgan") { openFiles("received") }
+                    FilesTile(R.drawable.ic_up, Accent, tr("Yuborgan", "Sent")) { openFiles("sent") }
+                    FilesTile(R.drawable.ic_down, Success, tr("Kelgan", "Received")) { openFiles("received") }
                 }
             }
         }
@@ -317,26 +317,26 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
     web.pending?.let { request ->
         AlertDialog(
             onDismissRequest = { web.answer(false) },
-            title = { Text("Ruxsat berasizmi?") },
+            title = { Text(tr("Ruxsat berasizmi?", "Allow connection?")) },
             text = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                    Text("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}")
+                    Text(tr("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}", "Allow only if the computer shows the same number. Address: ${request.address}"))
                 }
             },
-            confirmButton = { TextButton({ web.answer(true) }) { Text("Ruxsat berish") } },
-            dismissButton = { TextButton({ web.answer(false) }) { Text("Rad etish") } },
+            confirmButton = { TextButton({ web.answer(true) }) { Text(tr("Ruxsat berish", "Allow")) } },
+            dismissButton = { TextButton({ web.answer(false) }) { Text(tr("Rad etish", "Deny")) } },
         )
     }
 
     if (writing) AlertDialog(
         onDismissRequest = { writing = false },
-        title = { Text("Matn yuborish") },
+        title = { Text(tr("Matn yuborish", "Send text")) },
         text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4) },
         confirmButton = {
-            TextButton({ context.app.deliverText(text); text = ""; writing = false }, enabled = text.isNotBlank()) { Text("Yuborish") }
+            TextButton({ context.app.deliverText(text); text = ""; writing = false }, enabled = text.isNotBlank()) { Text(tr("Yuborish", "Send")) }
         },
-        dismissButton = { TextButton({ writing = false }) { Text("Bekor qilish") } },
+        dismissButton = { TextButton({ writing = false }) { Text(tr("Bekor qilish", "Cancel")) } },
     )
 }
 
@@ -349,9 +349,9 @@ private fun Status(web: WebMode) {
     val context = LocalContext.current
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
     val (label, color) = when {
-        web.running -> "Yoqiq" to Success
-        web.starting -> "Yoqilmoqda..." to Accent
-        else -> "O'chiq" to Muted
+        web.running -> tr("Yoqiq", "On") to Success
+        web.starting -> tr("Yoqilmoqda...", "Turning on...") to Accent
+        else -> tr("O'chiq", "Off") to Muted
     }
     Group {
         Row(
@@ -375,7 +375,7 @@ private fun Status(web: WebMode) {
                     ButtonDefaults.buttonColors(containerColor = Danger.copy(alpha = 0.18f), contentColor = Danger)
                 } else ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
             ) {
-                Text(if (web.running) "O'chirish" else "Yoqish", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (web.running) tr("O'chirish", "Turn off") else tr("Yoqish", "Turn on"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -412,18 +412,18 @@ private fun RowScope.FilesTile(icon: Int, color: Color, title: String, onClick: 
 private fun AddressCard(session: WebSession) {
     val context = LocalContext.current
     GlassCard(Modifier.fillMaxWidth()) {
-        Hint("Kompyuter brauzerida oching (bitta Wi-Fi)")
-        if (session.urls.isEmpty()) Text("Wi-Fi'ga ulanmagansiz")
+        Hint(tr("Kompyuter brauzerida oching (bitta Wi-Fi)", "Open in the computer's browser (same Wi-Fi)"))
+        if (session.urls.isEmpty()) Text(tr("Wi-Fi'ga ulanmagansiz", "Not connected to Wi-Fi"))
         session.urls.forEach { url ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(url, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                IconButton({ copy(context, url) }) { Icon(painterResource(R.drawable.ic_copy), "Manzilni nusxalash", tint = Accent) }
+                IconButton({ copy(context, url) }) { Icon(painterResource(R.drawable.ic_copy), tr("Manzilni nusxalash", "Copy address"), tint = Accent) }
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = Line)
-        Hint("Kod")
+        Hint(tr("Kod", "Code"))
         Text(session.code.chunked(3).joinToString(" "), fontWeight = FontWeight.Bold, fontSize = 36.sp)
-        Hint("Ogohlantirishda: \"Qo'shimcha\" → \"O'tish\"")
+        Hint(tr("Ogohlantirishda: \"Qo'shimcha\" → \"O'tish\"", "On the warning: \"Advanced\" → \"Continue\""))
     }
 }
 
@@ -438,14 +438,14 @@ private fun SecurityCard(fingerprint: String) {
         ) {
             Icon(painterResource(R.drawable.ic_shield), null, tint = Accent)
             Spacer(Modifier.width(12.dp))
-            Text("Xavfsizlikni tekshirish", Modifier.weight(1f), fontSize = 17.sp)
+            Text(tr("Xavfsizlikni tekshirish", "Verify security"), Modifier.weight(1f), fontSize = 17.sp)
             Text(if (open) "⌄" else "›", color = Muted, fontSize = 20.sp)
         }
         if (open) Column(
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Hint("Brauzerda sertifikatning SHA-256 izi shu 5 juftlik bilan boshlansin (katta-kichik harf farqi yo'q):")
+            Hint(tr("Brauzerda sertifikatning SHA-256 izi shu 5 juftlik bilan boshlansin (katta-kichik harf farqi yo'q):", "The certificate's SHA-256 fingerprint in the browser should start with these 5 pairs (case doesn't matter):"))
             FingerprintView(fingerprint)
         }
     }
