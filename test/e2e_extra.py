@@ -1,0 +1,52 @@
+# Kod almashishi, telefonda bekor qilish, ZIP va eslab qolish. e2e.py'dagi bilan bir xil /tmp/web.jar ishlatiladi.
+import os, re, shutil, ssl, subprocess, time, zipfile, http.client
+from playwright.sync_api import sync_playwright
+
+shutil.rmtree('/tmp/x', ignore_errors=True); os.makedirs('/tmp/x/out')
+subprocess.run('keytool -genkeypair -keyalg EC -alias a -dname CN=Vohid -keystore /tmp/x/k.p12 -storetype PKCS12 '
+               '-storepass sinov123 -validity 2', shell=True, check=True, capture_output=True)
+
+def start(**env):
+    p = subprocess.Popen(['java', '-cp', '/tmp/web.jar', 'WebServerKt', '/tmp/x/k.p12', '/tmp/x/out'], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, **env})
+    m = None
+    while not m: m = re.match(r'PORT (\d+) CODE (\d+)', p.stdout.readline())
+    return p, int(m[1]), m[2]
+
+def login(port, code, cookie=None):
+    h = http.client.HTTPSConnection('127.0.0.1', port, context=ssl._create_unverified_context(), timeout=10)
+    h.request('POST', '/api/login', body=code + ' 11', headers={'X-Vohid': '1', **({'Cookie': cookie} if cookie else {})})
+    r = h.getresponse(); r.read(); h.close()
+    return r.status, r.headers.get_all('Set-Cookie') or []
+
+# eski kod ishlamaydi, lekin xato urinish ham hisoblanmaydi
+srv, port, old = start(CODE_MS='3000')
+time.sleep(3.5)
+assert [login(port, old)[0] for _ in range(4)] == [410] * 4
+time.sleep(3)
+assert login(port, old)[0] == 401
+srv.kill()
+
+# eslab qolish: ikkinchi kirishda telefondan so'ralmaydi
+srv, port, code = start(TRUST='1')
+status, cookies = login(port, code)
+assert status == 200 and srv.stdout.readline().startswith('ASK') and any(c.startswith('vd=') for c in cookies)
+srv.kill()
+
+# telefonda bekor qilish va ZIP
+big = '/tmp/x/big.bin'
+open(big, 'wb').write(os.urandom(40_000_000))
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    page = browser.new_context(ignore_https_errors=True, accept_downloads=True).new_page()
+    srv, port, code = start(SLOW='1')
+    page.goto(f'https://127.0.0.1:{port}'); page.fill('#code', code); page.click('#login button')
+    page.wait_for_selector('#app', state='visible')
+    page.set_input_files('#files', big); page.wait_for_selector('text=Yuborilmoqda'); time.sleep(2)
+    srv.stdin.write('ci\n'); srv.stdin.flush()
+    page.wait_for_selector('text=Telefonda bekor qilindi', timeout=40000)
+    assert not os.path.exists('/tmp/x/out/big.bin')
+    with page.expect_download() as download: page.click('#zip')
+    assert len(zipfile.ZipFile(download.value.path()).namelist()) == 2
+    srv.kill(); browser.close()
+print("QO'SHIMCHA SINOVLAR O'TDI")

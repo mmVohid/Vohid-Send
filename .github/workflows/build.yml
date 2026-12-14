@@ -19,8 +19,31 @@ jobs:
           else
             echo "::warning::Doimiy imzo yo'q, vaqtinchalik kalit ishlatiladi"
           fi
-      - run: gradle :android:assembleDebug
+      - run: gradle :android:assembleRelease
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
       - uses: actions/upload-artifact@v4
-        with: { name: VohidSend-Android, path: android/build/outputs/apk/debug/*.apk }
+        with: { name: VohidSend-Android, path: android/build/outputs/apk/release/*.apk }
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Kotlin va brauzer
+        run: |
+          curl -fsSL -o /tmp/kotlinc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
+          unzip -q /tmp/kotlinc.zip -d /tmp
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Manzil va port sinovlari
+        run: |
+          /tmp/kotlinc/bin/kotlinc core/src/main/kotlin/uz/vohid/send/*.kt test/Unit.kt -include-runtime -d /tmp/unit.jar
+          java -cp /tmp/unit.jar UnitKt
+      - name: Brauzer sinovlari
+        run: |
+          /tmp/kotlinc/bin/kotlinc core/src/main/kotlin/uz/vohid/send/*.kt test/WebServer.kt -include-runtime -d /tmp/web.jar
+          python test/e2e.py
+          python test/e2e_extra.py
