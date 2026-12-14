@@ -58,7 +58,6 @@ import androidx.documentfile.provider.DocumentFile
 import uz.vohid.send.IncomingFile
 import uz.vohid.send.ui.*
 
-val NOT_CONNECTED get() = tr("Avval brauzer rejimini yoqing", "Turn on browser mode first")
 
 class App : Application() {
     val controller by lazy {
@@ -300,11 +299,6 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
     var text by remember { mutableStateOf("") }
     val session = web.session
 
-    fun ready(action: () -> Unit) {
-        if (web.running) action()
-        else Toast.makeText(context, NOT_CONNECTED, Toast.LENGTH_SHORT).show()
-    }
-
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LazyColumn(
             Modifier.weight(1f).padding(horizontal = 16.dp),
@@ -326,20 +320,22 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                 }
             }
             val note = web.message.ifEmpty { c.status }
-                .ifEmpty { if (session == null) tr("Telefon va kompyuter bitta Wi-Fi'da bo'lsin.", "Keep the phone and computer on the same Wi-Fi.") else "" }
             if (note.isNotEmpty()) item { Hint(note) }
             c.progress?.let { p -> item { TransferCard(p) } }
             if (session != null) {
                 item { AddressCard(session) }
                 item { SecurityCard(session.fingerprint) }
             }
-            item { SectionTitle(tr("Yuborish", "Send")) }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SendTile(R.drawable.ic_file, Blue, tr("Fayl", "File")) { ready { files.launch(arrayOf("*/*")) } }
-                    SendTile(R.drawable.ic_image, Green, tr("Rasm", "Photo")) { ready { files.launch(arrayOf("image/*", "video/*")) } }
-                    SendTile(R.drawable.ic_text, Orange, tr("Matn", "Text")) { ready { writing = true } }
-                    SendTile(R.drawable.ic_folder, Purple, tr("Papka", "Folder")) { ready { tree.launch(null) } }
+            // Yuborish faqat rejim yoqiq bo'lganda mumkin
+            if (web.running) {
+                item { SectionTitle(tr("Yuborish", "Send")) }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SendTile(R.drawable.ic_file, Blue, tr("Fayl", "File")) { files.launch(arrayOf("*/*")) }
+                        SendTile(R.drawable.ic_image, Green, tr("Rasm", "Photo")) { files.launch(arrayOf("image/*", "video/*")) }
+                        SendTile(R.drawable.ic_text, Orange, tr("Matn", "Text")) { writing = true }
+                        SendTile(R.drawable.ic_folder, Purple, tr("Papka", "Folder")) { tree.launch(null) }
+                    }
                 }
             }
             item {
@@ -377,39 +373,41 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
 private fun copy(context: Context, value: String) =
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", value))
 
-/** Holat va asosiy amal bitta qatorda. */
+/** O'chiq holatda katta karta, yoqiq holatda holat va amal bitta qatorda. */
 @Composable
 private fun Status(web: WebMode) {
     val context = LocalContext.current
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
-    val (label, color) = when {
-        web.running -> tr("Yoqiq", "On") to Success
-        web.starting -> tr("Yoqilmoqda...", "Turning on...") to Accent
-        else -> tr("O'chiq", "Off") to Muted
+    // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
+    val turnOn = {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else web.start()
     }
-    Group {
+    if (!web.running) GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (web.starting) tr("Yoqilmoqda...", "Turning on...") else tr("O'chiq", "Off"),
+                fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Telefon va kompyuter bitta Wi-Fi'da bo'lsin.", "Keep the phone and computer on the same Wi-Fi."),
+                color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton(tr("Yoqish", "Turn on"), Modifier.fillMaxWidth(), enabled = !web.starting) { turnOn() }
+        }
+    } else Group {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(9.dp).background(color, CircleShape))
+            Box(Modifier.size(9.dp).background(Success, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(label, Modifier.weight(1f), fontSize = 17.sp)
+            Text(tr("Yoqiq", "On"), Modifier.weight(1f), fontSize = 17.sp)
             Button(
-                {
-                    if (web.running) web.stop()
-                    // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
-                    else if (Build.VERSION.SDK_INT >= 33 &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else web.start()
-                },
-                enabled = !web.starting,
+                { web.stop() },
                 shape = CircleShape,
-                colors = if (web.running) {
-                    ButtonDefaults.buttonColors(containerColor = Danger.copy(alpha = 0.18f), contentColor = Danger)
-                } else ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = Danger.copy(alpha = 0.18f), contentColor = Danger),
             ) {
-                Text(if (web.running) tr("O'chirish", "Turn off") else tr("Yoqish", "Turn on"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("O'chirish", "Turn off"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
