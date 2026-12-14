@@ -33,9 +33,16 @@ class WebMode(private val app: App, private val controller: Controller) {
     private var server: WebShare? = null
     private val answer = LinkedBlockingQueue<Boolean>()
 
-    fun start() {
-        if (running || starting) return
-        starting = true
+    private val queued = mutableListOf<() -> Unit>()
+
+    /** [then] rejim yoqilgach bajariladi (masalan, ulashilgan faylni qo'shish). */
+    fun start(then: (() -> Unit)? = null) {
+        synchronized(queued) {
+            if (running) { then?.invoke(); return }
+            then?.let(queued::add)
+            if (starting) return
+            starting = true
+        }
         message = ""
         controller.status = ""
         Thread {
@@ -50,7 +57,12 @@ class WebMode(private val app: App, private val controller: Controller) {
             } catch (e: Exception) {
                 message = "Server yoqilmadi: ${e.message}"
             }
-            starting = false
+            val jobs = synchronized(queued) {
+                starting = false
+                queued.toList().also { queued.clear() }
+            }
+            if (running) jobs.forEach { it() }
+            WebTile.refresh(app)
         }.start()
     }
 
@@ -95,6 +107,7 @@ class WebMode(private val app: App, private val controller: Controller) {
             session = null
             message = reason
             app.stopService(Intent(app, WebService::class.java))
+            WebTile.refresh(app)
             answer(false)
         }
     }

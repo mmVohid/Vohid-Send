@@ -38,6 +38,12 @@ class Controller(
     var progress by mutableStateOf<Progress?>(null); private set
     var status by mutableStateOf("")
     val history = mutableStateListOf<Entry>().apply { addAll(load()) }
+    var onReceived: (Entry) -> Unit = {}
+
+    private fun received(entry: Entry) {
+        record(entry)
+        onReceived(entry)
+    }
 
     fun rename(name: String) {
         myName = name.trim().ifEmpty { return }
@@ -102,7 +108,7 @@ class Controller(
         return object : IncomingFile by file {
             override fun commit() {
                 file.commit()
-                record(Entry(relativePath, "Qabul qilindi", size = size, uri = file.location))
+                received(Entry(relativePath, "Qabul qilindi", size = size, uri = file.location))
             }
         }
     }
@@ -123,7 +129,7 @@ class Controller(
         progress = null
     }
 
-    override fun onText(from: String, text: String) = record(Entry(text.take(60), "Qabul qilindi", text, isText = true))
+    override fun onText(from: String, text: String) = received(Entry(text.take(60), "Qabul qilindi", text, isText = true))
 
     override fun onError(message: String) {
         progress = null

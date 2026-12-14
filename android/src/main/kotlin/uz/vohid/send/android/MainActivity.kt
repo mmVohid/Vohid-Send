@@ -69,6 +69,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        controller.onReceived = { notifyReceived(this, it) }
         folderName = describe(folder())
     }
 
@@ -104,11 +105,11 @@ class App : Application() {
         .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
     fun deliver(items: List<SendItem>) {
-        if (web.running) web.add(items) else controller.status = NOT_CONNECTED
+        web.start { web.add(items) }
     }
 
     fun deliverText(text: String) {
-        if (web.running) web.addText(text) else controller.status = NOT_CONNECTED
+        web.start { web.addText(text) }
     }
 
     /** Fayllar Download/VohidSend ichiga, ruxsat so'ramasdan (Android 10+) yoziladi. */
@@ -170,6 +171,7 @@ private fun Context.sendUris(uris: List<Uri>) {
 
 class MainActivity : ComponentActivity() {
     private val controller get() = (application as App).controller
+    private var requested by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -180,6 +182,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GlassTheme(controller.theme) {
                 var page by rememberSaveable { mutableStateOf("home") }
+                LaunchedEffect(requested) { requested?.let { page = it; requested = null } }
                 SystemBars()
                 // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
@@ -191,12 +194,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (savedInstanceState == null) share(intent)
+        if (savedInstanceState == null) {
+            show(intent)
+            share(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        show(intent)
         share(intent)
+    }
+
+    /** Bildirishnomadan kelganda kerakli ekranni ochadi. */
+    private fun show(intent: Intent) {
+        if (intent.getStringExtra("page") == "received") requested = "received"
     }
 
     @Suppress("DEPRECATION")
@@ -206,6 +218,10 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> return
         }
+        // Ulashishdan kirilganda ham bildirishnomalar ko'rinsin
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         if (uris.isNotEmpty()) sendUris(uris)
         else intent.getStringExtra(Intent.EXTRA_TEXT)?.let(app::deliverText)
     }
