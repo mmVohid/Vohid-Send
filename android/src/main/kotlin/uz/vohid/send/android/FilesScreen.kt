@@ -91,7 +91,6 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
                     Spacer(Modifier.width(4.dp))
                     Text("Orqaga", fontSize = 17.sp)
                 }
-                Title(if (sent) "Men yuborgan" else "Menga kelgan")
             }
         }
         item {

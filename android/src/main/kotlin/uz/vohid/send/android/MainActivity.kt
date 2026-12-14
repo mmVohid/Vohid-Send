@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -279,10 +280,9 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             }
             item {
                 val sent = c.history.count { it.isSent }
-                Group {
-                    FilesRow(R.drawable.ic_down, Success, "Menga kelgan", c.history.size - sent) { openFiles("received") }
-                    Separator()
-                    FilesRow(R.drawable.ic_up, Accent, "Men yuborgan", sent) { openFiles("sent") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilesTile(R.drawable.ic_up, Accent, "Yuborgan", sent) { openFiles("sent") }
+                    FilesTile(R.drawable.ic_down, Success, "Kelgan", c.history.size - sent) { openFiles("received") }
                 }
             }
         }
@@ -369,20 +369,19 @@ private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: (
 }
 
 @Composable
-private fun FilesRow(icon: Int, color: Color, title: String, count: Int, onClick: () -> Unit) =
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(32.dp).background(color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(title, Modifier.weight(1f), fontSize = 17.sp)
-        if (count > 0) Text(count.toString(), color = Muted, fontSize = 15.sp)
-        Text("›", Modifier.padding(start = 8.dp), color = Muted, fontSize = 20.sp)
+private fun RowScope.FilesTile(icon: Int, color: Color, title: String, count: Int, onClick: () -> Unit) = Row(
+    Modifier.weight(1f).clip(Radius).background(Glass).clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 56.dp).padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(Modifier.size(30.dp).background(color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = color)
     }
+    Spacer(Modifier.width(9.dp))
+    Text(title, Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (count > 0) Text(count.toString(), color = Muted, fontSize = 14.sp)
+    Text("›", Modifier.padding(start = 6.dp), color = Muted, fontSize = 20.sp)
+}
 
 @Composable
 private fun AddressCard(session: WebSession) {
