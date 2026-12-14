@@ -9,7 +9,8 @@ Kompyuterga hech narsa o'rnatilmaydi: brauzer yetarli. Internet kerak emas.
 3. Sertifikat ogohlantirishida SHA-256 izini telefondagi bilan solishtiring.
 4. Kodni kiriting va telefonda ruxsat bering.
 
-Himoya: HTTPS, bir martalik kod, 5 urinishdan keyin bloklash, telefonda tasdiqlash, bitta kompyuter, avtomatik o'chish.
+Himoya: HTTPS, bir martalik kod, xato urinishlarni bloklash, ikkala ekranda bir xil son bilan telefonda tasdiqlash,
+faqat lokal tarmoqdagi bitta kompyuter, avtomatik o'chish. Port Sozlamalardan o'zgartiriladi (standart 1428).
 
 ## Yig'ish
 **Actions → Build** tugagach, `VohidSend-Android` faylini yuklab oling.

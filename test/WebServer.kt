@@ -12,7 +12,8 @@ fun main(args: Array<String>) {
     val tls = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
     val out = File(args[1])
     val web = WebShare(tls, object : WebHost {
-        override fun approve(address: String) = true
+        override fun approve(address: String, number: String): Boolean { println("ASK $number"); return true }
+        override fun freeSpace() = 200L * 1024 * 1024
         override fun onStopped(reason: String) { println("STOP $reason") }
         override fun openFile(relativePath: String, size: Long) = object : IncomingFile {
             val file = File(out, relativePath).apply { parentFile.mkdirs() }

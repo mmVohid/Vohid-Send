@@ -19,12 +19,13 @@ import javax.security.auth.x500.X500Principal
 
 private const val ALIAS = "vohid-send-web"
 
+data class Request(val address: String, val number: String)
 data class WebSession(val urls: List<String>, val code: String, val fingerprint: String)
 
 /** "Brauzerga ulash" rejimi: telefon HTTPS server bo'ladi. */
-class WebMode(private val app: Context, private val controller: Controller) {
+class WebMode(private val app: App, private val controller: Controller) {
     var session by mutableStateOf<WebSession?>(null); private set
-    var pending by mutableStateOf<String?>(null); private set
+    var pending by mutableStateOf<Request?>(null); private set
     var message by mutableStateOf(""); private set
     var starting by mutableStateOf(false); private set
     val running get() = session != null
@@ -41,7 +42,7 @@ class WebMode(private val app: Context, private val controller: Controller) {
             try {
                 val (tls, print) = tls()
                 val web = WebShare(tls, host, controller.webMinutes * 60_000L, controller.myName)
-                val port = web.start()
+                val port = web.start(controller.webPort)
                 server = web
                 val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
                 session = WebSession(urls, web.code, print)
@@ -77,9 +78,11 @@ class WebMode(private val app: Context, private val controller: Controller) {
     }
 
     private val host = object : WebHost, Inbox by controller {
-        override fun approve(address: String): Boolean {
+        override fun freeSpace(): Long? = app.freeSpace()
+
+        override fun approve(address: String, number: String): Boolean {
             answer.clear()
-            pending = address
+            pending = Request(address, number)
             WebService.show(app, "Kompyuter ulanmoqchi. Ruxsat berish uchun bosing")
             val allowed = answer.poll(60, TimeUnit.SECONDS) == true
             pending = null

@@ -66,6 +66,7 @@ input[type=checkbox]:checked::after{left:21px}
   <h2>Telefondagi 6 xonali kodni kiriting</h2>
   <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Ulanish kodi" required>
   <button>Ulanish</button>
+  <div id="matchBox" hidden style="text-align:center"><div id="match" style="font-size:44px;font-weight:700"></div></div>
   <p id="loginStatus" class="hint" role="status"></p>
 </form>
 <div id="gone" class="card" hidden><h2>Ulanish tugadi</h2><p class="hint">Qayta ulanish uchun telefonda "Yoqish"ni bosing va sahifani yangilang.</p></div>
@@ -111,7 +112,7 @@ input[type=checkbox]:checked::after{left:21px}
 <script>
 var by=function(id){return document.getElementById(id)};
 var H={'X-Vohid':'1'};
-var queue=[],current=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
+var queue=[],current=null,free=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
 function read(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function write(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 var prefs={auto:false,sound:true,enter:false,paste:true};
@@ -147,12 +148,16 @@ by('login').onsubmit=function(e){
   e.preventDefault();
   // Ovoz faqat foydalanuvchi bosishidan keyin yoqiladi
   try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(x){}
-  by('loginStatus').textContent='Telefonda ruxsat bering...';
-  fetch('/api/login',{method:'POST',headers:H,body:by('code').value}).then(function(r){
+  // Telefonda ham shu son chiqadi: o'z so'rovingizni tasdiqlayotganingiz ko'rinadi
+  var number=String(10+crypto.getRandomValues(new Uint8Array(1))[0]%90);
+  by('match').textContent=number;by('matchBox').hidden=false;
+  by('loginStatus').textContent='Telefonda shu son chiqsa, ruxsat bering';
+  fetch('/api/login',{method:'POST',headers:H,body:by('code').value+' '+number}).then(function(r){
+    by('matchBox').hidden=true;
     if(r.ok){by('login').hidden=true;by('app').hidden=false;by('pill').hidden=false;by('leave').hidden=false;timer=setInterval(refresh,2000);refresh();return}
-    var m={401:"Kod noto'g'ri",403:'Telefonda ruxsat berilmadi',409:'Boshqa kompyuter ulangan',429:'Juda ko\'p urinish. Telefonda qaytadan yoqing'};
+    var m={401:"Kod noto'g'ri",403:'Telefonda ruxsat berilmadi',409:'Boshqa kompyuter ulangan',429:'Juda ko\'p urinish. Telefonda o\'chirib, qaytadan yoqing'};
     by('loginStatus').textContent=m[r.status]||'Ulanib bo\'lmadi';
-  }).catch(function(){by('loginStatus').textContent="Telefonga ulanib bo'lmadi"});
+  }).catch(function(){by('matchBox').hidden=true;by('loginStatus').textContent="Telefonga ulanib bo'lmadi"});
 };
 function online(ok){by('pill').textContent=ok?'Ulangan':"Aloqa yo'q";by('pill').classList.toggle('off',!ok)}
 function finish(){
@@ -166,6 +171,7 @@ by('leave').onclick=function(){
 function refresh(){
   fetch('/api/list').then(function(r){
     if(r.status===401){finish();return null}
+    var f=r.headers.get('X-Free');free=f===null?null:Number(f);
     return r.json();
   }).then(function(items){
     if(!items)return;
@@ -233,7 +239,11 @@ function enqueue(list){
 }
 function next(){
   if(current||!queue.length)return;
-  var job=queue.shift(),f=job.file,began=Date.now(),x=new XMLHttpRequest(),aborted=false;
+  var job=queue.shift(),f=job.file;
+  if(free!==null&&f.size>free){
+    job.cancel.hidden=true;job.state.textContent="Telefonda joy yetarli emas";return next();
+  }
+  var began=Date.now(),x=new XMLHttpRequest(),aborted=false;
   current=job.xhr=x;job.bar.hidden=false;job.state.textContent='Yuborilmoqda';
   x.open('POST','/api/upload?name='+encodeURIComponent(job.name));
   x.setRequestHeader('X-Vohid','1');
@@ -247,7 +257,7 @@ function next(){
   x.onloadend=function(){
     current=null;job.xhr=null;job.bar.hidden=true;job.cancel.hidden=true;
     var ok=x.status===200;
-    job.state.textContent=ok?'Yuborildi':aborted?'Bekor qilindi':'Yuborilmadi';
+    job.state.textContent=ok?'Yuborildi':aborted?'Bekor qilindi':x.status===507?'Telefonda joy yetarli emas':'Yuborilmadi';
     by('status').textContent=(ok?'Yuborildi: ':aborted?'Bekor qilindi: ':'Yuborilmadi: ')+job.name;
     if(ok)done++;else if(aborted)total--;
     count();

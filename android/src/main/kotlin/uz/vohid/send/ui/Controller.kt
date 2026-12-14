@@ -33,6 +33,7 @@ class Controller(
 ) : Inbox {
     var myName by mutableStateOf(store.get("name") ?: defaultName); private set
     var webMinutes by mutableStateOf(store.get("webMinutes")?.toIntOrNull() ?: 10); private set
+    var webPort by mutableStateOf(store.get("webPort")?.toIntOrNull()?.takeIf { isUsablePort(it) } ?: WEB_PORT); private set
     var theme by mutableStateOf(store.get("theme")?.ifEmpty { null }); private set
     var progress by mutableStateOf<Progress?>(null); private set
     var status by mutableStateOf("")
@@ -46,6 +47,12 @@ class Controller(
     fun chooseWebMinutes(minutes: Int) {
         webMinutes = minutes
         store.put("webMinutes", minutes.toString())
+    }
+
+    fun choosePort(port: Int) {
+        if (!isUsablePort(port)) return
+        webPort = port
+        store.put("webPort", port.toString())
     }
 
     /** "dark", "light" yoki null (avtomatik). */

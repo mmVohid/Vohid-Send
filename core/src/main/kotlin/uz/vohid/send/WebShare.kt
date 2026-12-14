@@ -5,8 +5,9 @@ import java.net.*
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.Certificate
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -16,11 +17,17 @@ import javax.net.ssl.SSLContext
 import kotlin.concurrent.thread
 
 const val WEB_PORT = 1428
-private const val MAX_TRIES = 5
+private const val MAX_TRIES = 10          // jami xato urinish: server o'chadi
+private const val MAX_TRIES_PER_IP = 3    // bitta manzildan: faqat o'sha manzil bloklanadi
+private const val MAX_PER_IP = 8          // brauzer bitta saytga 6 tagacha ulanish ochadi
+private const val MAX_CONNECTIONS = 48
+private const val IDLE_TIMEOUT = 15_000   // so'rovlar orasida ulanish ochiq turadigan vaqt
+private const val HEADER_TIMEOUT = 10_000L
+private const val SPARE_SPACE = 50L * 1024 * 1024
 
 interface WebHost : Inbox {
-    /** Telefon egasidan so'raydi; javob berilguncha kutadi. */
-    fun approve(address: String): Boolean
+    /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob berilguncha kutadi. */
+    fun approve(address: String, number: String): Boolean
     fun onStopped(reason: String)
 }
 
@@ -35,6 +42,20 @@ private class Request(val method: String, val path: String, val query: Map<Strin
     val length get() = headers["content-length"]?.toLongOrNull() ?: 0L
 }
 
+/** So'rov tanasini Content-Length bilan cheklaydi: ulanish qayta ishlatilishi uchun. */
+private class Body(private val source: InputStream, var left: Long) : InputStream() {
+    override fun read(): Int = if (left <= 0) -1 else source.read().also { if (it >= 0) left-- }
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (left <= 0) return -1
+        return source.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) left -= it }
+    }
+}
+
+/** Javob yozuvchi: [keep] rost bo'lsa ulanish keyingi so'rov uchun ochiq qoladi. */
+private class Reply(out: OutputStream, var keep: Boolean) : FilterOutputStream(out) {
+    override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+}
+
 class WebShare(private val tls: SSLContext, private val host: WebHost,
                private val idleMillis: Long = 10 * 60_000L,
                private val deviceName: String = "Telefon") {
@@ -45,10 +66,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     @Volatile private var client: String? = null
     @Volatile private var lastActivity = System.currentTimeMillis()
     private var tries = 0
+    private val failed = HashMap<String, Int>()
     private var asking = false
+    private val open = ConcurrentHashMap<Socket, String>()
     private val busy = AtomicInteger()
-    private val pool = ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, ArrayBlockingQueue(32))
-        .apply { allowCoreThreadTimeOut(true) }
+    private val pool = ThreadPoolExecutor(0, MAX_CONNECTIONS, 30, TimeUnit.SECONDS, SynchronousQueue())
 
     fun start(preferred: Int = WEB_PORT): Int {
         val factory = tls.serverSocketFactory
@@ -57,7 +79,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         thread(isDaemon = true) {
             while (!s.isClosed) {
                 val socket = try { s.accept() } catch (e: IOException) { break }
-                try { pool.execute { handle(socket) } } catch (e: Exception) { socket.close() }
+                if (!admit(socket)) { socket.close(); continue }
+                try { pool.execute { handle(socket) } } catch (e: Exception) { open.remove(socket); socket.close() }
             }
         }
         thread(isDaemon = true) {
@@ -77,6 +100,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         token = null
         s.close()
         pool.shutdown()
+        // Ochiq turgan ulanishlar ham darhol yopiladi
+        open.keys.forEach { runCatching { it.close() } }
         host.onStopped(reason)
     }
 
@@ -85,38 +110,67 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         lastActivity = System.currentTimeMillis()
     }
 
+    private fun admit(socket: Socket): Boolean {
+        val address = socket.inetAddress.hostAddress ?: return false
+        if (!isLocalPeer(socket.inetAddress, socket.localAddress)) return false
+        // Kompyuter ulangandan keyin boshqa manzillar umuman qabul qilinmaydi
+        if (client != null && address != client) return false
+        if (open.values.count { it == address } >= MAX_PER_IP) return false
+        open[socket] = address
+        return true
+    }
+
     private fun handle(socket: Socket) {
         try {
             socket.use {
-                it.soTimeout = 30_000
+                val address = it.inetAddress.hostAddress ?: return
                 val input = BufferedInputStream(it.getInputStream())
                 val output = BufferedOutputStream(it.getOutputStream())
-                val request = parse(input) ?: return
-                route(request, it.inetAddress.hostAddress ?: return, output)
-                output.flush()
+                it.soTimeout = HEADER_TIMEOUT.toInt()
+                while (true) {
+                    val request = parse(input) ?: break
+                    it.soTimeout = 30_000
+                    val body = Body(input, request.length.coerceAtLeast(0))
+                    val reply = Reply(output, !request.headers["connection"].equals("close", ignoreCase = true))
+                    route(Request(request.method, request.path, request.query, request.headers, body), address, reply)
+                    reply.flush()
+                    // Tanasi o'qilmay qolgan bo'lsa, ulanishni qayta ishlatib bo'lmaydi
+                    if (!reply.keep || body.left > 0 || server == null) break
+                    it.soTimeout = IDLE_TIMEOUT
+                }
             }
         } catch (e: Exception) {
-            // Brauzer ulanishni uzishi oddiy hol (masalan, sertifikat ogohlantirishida)
+            // Brauzer ulanishni uzishi yoki kutish vaqti tugashi oddiy hol
+        } finally {
+            open.remove(socket)
         }
     }
 
-    private fun readLine(input: InputStream): String {
+    private fun readLine(input: InputStream, deadline: () -> Long): String {
         val line = ByteArrayOutputStream()
         while (true) {
             val b = input.read()
             if (b < 0 || b == '\n'.code) break
             if (b != '\r'.code) line.write(b)
             if (line.size() > 8192) throw IOException("Juda uzun sarlavha")
+            // Sarlavhani bittalab yuborib ulanishni band qilishga qarshi
+            if (System.currentTimeMillis() > deadline()) throw IOException("Sarlavha juda sekin")
         }
         return line.toString("UTF-8")
     }
 
     private fun parse(input: InputStream): Request? {
-        val first = readLine(input).split(' ')
+        var limit = Long.MAX_VALUE
+        // Muddat birinchi bayt kelgandan boshlab hisoblanadi
+        input.mark(1)
+        if (input.read() < 0) return null
+        input.reset()
+        limit = System.currentTimeMillis() + HEADER_TIMEOUT
+        val first = readLine(input) { limit }.split(' ')
         if (first.size != 3) return null
         val headers = HashMap<String, String>()
         while (true) {
-            val line = readLine(input)
+            val line = readLine(input) { limit }
             if (line.isEmpty()) break
             if (headers.size > 60) throw IOException("Juda ko'p sarlavha")
             headers[line.substringBefore(':').trim().lowercase()] = line.substringAfter(':').trim()
@@ -129,7 +183,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     private fun head(out: OutputStream, status: String, type: String, length: Long?, extra: String = "") {
         out.write(("HTTP/1.1 $status\r\nContent-Type: $type\r\n" +
             (length?.let { "Content-Length: $it\r\n" } ?: "") +
-            "Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
+            "Connection: ${if ((out as Reply).keep && length != null) "keep-alive" else "close"}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n" +
             "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
             "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'\r\n" +
             "$extra\r\n").toByteArray())
@@ -158,7 +212,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             !MessageDigest.isEqual(cookie.toByteArray(), expected.toByteArray())
         ) return reply(out, "401 Unauthorized")
 
-        if (r.method == "GET" && r.path == "/api/list") return reply(out, "200 OK", listJson(), "application/json")
+        if (r.method == "GET" && r.path == "/api/list") return reply(out, "200 OK", listJson(), "application/json",
+            host.freeSpace()?.let { "X-Free: ${(it - SPARE_SPACE).coerceAtLeast(0)}\r\n" } ?: "")
         if (r.method == "POST" && r.path == "/api/logout") {
             reply(out, "200 OK")
             out.flush()
@@ -188,26 +243,43 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
 
     private fun login(r: Request, address: String, out: OutputStream) {
         if (r.length !in 1..32) return reply(out, "400 Bad Request")
-        val given = ByteArray(r.length.toInt()).also { DataInputStream(r.body).readFully(it) }
+        val body = ByteArray(r.length.toInt()).also { DataInputStream(r.body).readFully(it) }
+        val parts = String(body, Charsets.US_ASCII).split(' ')
+        val given = parts[0].toByteArray()
+        val number = parts.getOrNull(1)?.takeIf { it.matches(Regex("[0-9]{2}")) }
+            ?: return reply(out, "400 Bad Request")
+        var shutDown = false
         synchronized(this) {
             if (token != null || asking) return reply(out, "409 Conflict")
-            if (tries >= MAX_TRIES) return reply(out, "429 Too Many Requests")
+            if ((failed[address] ?: 0) >= MAX_TRIES_PER_IP) return reply(out, "429 Too Many Requests")
             if (!MessageDigest.isEqual(given, code.toByteArray())) {
                 tries++
-                if (tries < MAX_TRIES) return reply(out, "401 Unauthorized", "${MAX_TRIES - tries}")
+                val mine = (failed[address] ?: 0) + 1
+                failed[address] = mine
+                shutDown = tries >= MAX_TRIES
+                if (!shutDown) {
+                    return if (mine >= MAX_TRIES_PER_IP) reply(out, "429 Too Many Requests")
+                    else reply(out, "401 Unauthorized", "${MAX_TRIES_PER_IP - mine}")
+                }
             } else asking = true
         }
-        if (!asking) {
+        if (shutDown) {
             reply(out, "429 Too Many Requests")
             out.flush()
-            return stop("Kod 5 marta xato kiritildi, server o'chirildi")
+            return stop("Kod ko'p marta xato kiritildi, server o'chirildi")
         }
-        val allowed = try { host.approve(address) } finally { asking = false }
-        if (!allowed || server == null) return reply(out, "403 Forbidden")
+        val allowed = try { host.approve(address, number) } finally { asking = false }
+        if (!allowed || server == null) {
+            // Rad etilgan manzil qayta-qayta so'rov chiqara olmaydi
+            synchronized(this) { failed[address] = MAX_TRIES_PER_IP }
+            return reply(out, "403 Forbidden")
+        }
         val fresh = newToken()
         client = address
         token = fresh
         lastActivity = System.currentTimeMillis()
+        // Boshqa manzillardan ochilgan ulanishlar yopiladi
+        open.filterValues { it != address }.keys.forEach { runCatching { it.close() } }
         reply(out, "200 OK", extra = "Set-Cookie: vs=$fresh; Path=/; HttpOnly; Secure; SameSite=Strict\r\n")
     }
 
@@ -231,16 +303,18 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
 
     private fun download(r: Request, out: OutputStream) {
         val item = r.query["id"]?.toIntOrNull()?.let { outbox.getOrNull(it) }
-        val open = item?.open ?: return reply(out, "404 Not Found")
+        val opener = item?.open ?: return reply(out, "404 Not Found")
         val name = URLEncoder.encode(item.name.substringAfterLast('/'), "UTF-8").replace("+", "%20")
-        open().use { source ->
+        opener().use { source ->
             head(out, "200 OK", "application/octet-stream", item.size,
                 "Content-Disposition: attachment; filename*=UTF-8''$name\r\n")
-            source.copyTo(out, 64 * 1024)
+            // Fayl o'lchami o'zgargan bo'lsa, ulanish qayta ishlatilmaydi
+            if (source.copyTo(out, 256 * 1024) != item.size) (out as Reply).keep = false
         }
     }
 
     private fun zip(out: OutputStream) {
+        (out as Reply).keep = false
         head(out, "200 OK", "application/zip", null, "Content-Disposition: attachment; filename=VohidSend.zip\r\n")
         val zip = ZipOutputStream(out)
         val used = HashSet<String>()
@@ -259,6 +333,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     private fun upload(r: Request, out: OutputStream) {
         val name = safeRelativePath(r.query["name"] ?: "fayl")
         val size = r.headers["content-length"]?.toLongOrNull() ?: return reply(out, "411 Length Required")
+        val free = host.freeSpace()
+        if (free != null && size > free - SPARE_SPACE) {
+            host.onError("Qabul qilinmadi: telefonda joy yetarli emas")
+            return reply(out, "507 Insufficient Storage")
+        }
         val file = host.openFile(name, size)
         try {
             val buf = ByteArray(64 * 1024)

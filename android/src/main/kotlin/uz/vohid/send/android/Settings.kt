@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,12 +18,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import uz.vohid.send.WEB_PORT
+import uz.vohid.send.isUsablePort
 import uz.vohid.send.ui.*
 
-private enum class Ask { NAME, THEME, FOLDER, CLEAR, TIMEOUT, PRINT, ABOUT }
+private enum class Ask { NAME, THEME, FOLDER, CLEAR, TIMEOUT, PORT, PRINT, ABOUT }
 
 private val THEMES = listOf(null to "Avtomatik", "light" to "Yorug'", "dark" to "Qorong'i")
 private val MINUTES = listOf(5, 10, 30)
@@ -80,6 +84,8 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
             Group {
                 ItemRow(R.drawable.ic_timer, Green, "Avto o'chish", "${c.webMinutes} daqiqa") { ask = Ask.TIMEOUT }
                 Separator()
+                ItemRow(R.drawable.ic_port, Orange, "Port", c.webPort.toString()) { ask = Ask.PORT }
+                Separator()
                 ItemRow(R.drawable.ic_shield, Blue, "Sertifikat izi") { ask = Ask.PRINT }
             }
         }
@@ -101,6 +107,17 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
         Ask.TIMEOUT -> Dialog("Qachon o'chsin?", close) {
             MINUTES.forEach { m -> Choice("$m daqiqa", c.webMinutes == m) { c.chooseWebMinutes(m); close() } }
             Hint("Keyingi yoqishdan boshlab amal qiladi")
+        }
+        Ask.PORT -> {
+            var text by remember { mutableStateOf(c.webPort.toString()) }
+            val port = text.toIntOrNull()?.takeIf { isUsablePort(it) }
+            Dialog("Port", close, "Saqlash", { port?.let(c::choosePort); close() }, port != null) {
+                OutlinedTextField(text, { value -> text = value.filter { it.isDigit() }.take(5) }, singleLine = true,
+                    isError = port == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Hint(if (port == null) "1024–65535 oralig'ida, brauzer bloklamaydigan raqam kiriting"
+                     else "Keyingi yoqishdan boshlab amal qiladi")
+                TextButton({ text = WEB_PORT.toString() }) { Text("Standart ($WEB_PORT)") }
+            }
         }
         Ask.FOLDER -> Dialog("Saqlash papkasi", close, "Papka tanlash", { pickFolder.launch(null); close() }) {
             Text(app.folderName)

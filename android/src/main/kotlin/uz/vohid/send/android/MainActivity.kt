@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -57,6 +58,10 @@ class App : Application() {
     val web by lazy { WebMode(this, controller) }
 
     var folderName by mutableStateOf("Download/VohidSend"); private set
+
+    /** Standart papka uchun bo'sh joy; boshqa papka tanlangan bo'lsa noma'lum (SD karta bo'lishi mumkin). */
+    fun freeSpace(): Long? =
+        if (folder() != null) null else StatFs(Environment.getExternalStorageDirectory().path).availableBytes
 
     override fun onCreate() {
         super.onCreate()
@@ -284,11 +289,16 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
         Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { PowerButton(web) }
     }
 
-    web.pending?.let { address ->
+    web.pending?.let { request ->
         AlertDialog(
             onDismissRequest = { web.answer(false) },
             title = { Text("Ruxsat berasizmi?") },
-            text = { Text("$address manzilidagi kompyuter ulanmoqchi. Kodni o'zingiz kiritgan bo'lsangizgina ruxsat bering.") },
+            text = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                    Text("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}")
+                }
+            },
             confirmButton = { TextButton({ web.answer(true) }) { Text("Ruxsat berish") } },
             dismissButton = { TextButton({ web.answer(false) }) { Text("Rad etish") } },
         )
