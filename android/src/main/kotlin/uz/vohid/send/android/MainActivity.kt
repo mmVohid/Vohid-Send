@@ -32,6 +32,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -250,16 +253,15 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Column {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        IconButton(openSettings) { Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent) }
-                    }
-                    Title("Vohid Send")
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Title("Vohid Send") }
+                    IconButton(openSettings) { Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent) }
                 }
             }
             item { Status(web) }
             val note = web.message.ifEmpty { c.status }
-            item { Hint(note.ifEmpty { "Telefon va kompyuter bitta Wi-Fi'da bo'lsin." }) }
+                .ifEmpty { if (session == null) "Telefon va kompyuter bitta Wi-Fi'da bo'lsin." else "" }
+            if (note.isNotEmpty()) item { Hint(note) }
             c.progress?.let { p -> item { TransferCard(p) } }
             if (session != null) {
                 item { AddressCard(session) }
@@ -267,26 +269,15 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             }
             item { SectionTitle("Yuborish") }
             item {
-                Group {
-                    ItemRow(R.drawable.ic_file, Blue, "Fayl") { ready { files.launch(arrayOf("*/*")) } }
-                    Separator()
-                    ItemRow(R.drawable.ic_image, Green, "Rasm") { ready { files.launch(arrayOf("image/*", "video/*")) } }
-                    Separator()
-                    ItemRow(R.drawable.ic_text, Orange, "Matn") { ready { writing = true } }
-                    Separator()
-                    ItemRow(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SendTile(R.drawable.ic_file, Blue, "Fayl") { ready { files.launch(arrayOf("*/*")) } }
+                    SendTile(R.drawable.ic_image, Green, "Rasm") { ready { files.launch(arrayOf("image/*", "video/*")) } }
+                    SendTile(R.drawable.ic_text, Orange, "Matn") { ready { writing = true } }
+                    SendTile(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
                 }
             }
-            item { SectionTitle("Qabul qilingan va yuborilgan") }
-            item {
-                Group {
-                    ItemRow(R.drawable.ic_folder, Gray, "Fayllar", c.history.size.takeIf { it > 0 }?.toString().orEmpty(),
-                        onClick = openFiles)
-                }
-            }
+            item { FilesRow(c.history.size, openFiles) }
         }
-        // Asosiy amal doim pastda, bosh barmoq yetadigan joyda
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { PowerButton(web) }
     }
 
     web.pending?.let { request ->
@@ -318,20 +309,69 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
 private fun copy(context: Context, value: String) =
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", value))
 
+/** Holat va asosiy amal bitta qatorda. */
 @Composable
 private fun Status(web: WebMode) {
+    val context = LocalContext.current
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
     val (label, color) = when {
         web.running -> "Yoqiq" to Success
         web.starting -> "Yoqilmoqda..." to Accent
         else -> "O'chiq" to Muted
     }
     Group {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Holat", Modifier.weight(1f), fontSize = 17.sp)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(Modifier.size(9.dp).background(color, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(label, color = color, fontSize = 17.sp)
+            Text(label, Modifier.weight(1f), fontSize = 17.sp)
+            Button(
+                {
+                    if (web.running) web.stop()
+                    // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
+                    else if (Build.VERSION.SDK_INT >= 33 &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else web.start()
+                },
+                enabled = !web.starting,
+                shape = CircleShape,
+                colors = if (web.running) {
+                    ButtonDefaults.buttonColors(containerColor = Danger.copy(alpha = 0.18f), contentColor = Danger)
+                } else ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
+            ) {
+                Text(if (web.running) "O'chirish" else "Yoqish", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
+    }
+}
+
+@Composable
+private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: () -> Unit) = Column(
+    Modifier.weight(1f).clip(Radius).background(Glass).clickable(role = Role.Button, onClick = onClick)
+        .padding(vertical = 12.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(color), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = Color.White)
+    }
+    Text(label, fontSize = 13.sp, maxLines = 1)
+}
+
+@Composable
+private fun FilesRow(count: Int, onClick: () -> Unit) = Group {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_folder), null, tint = Muted)
+        Spacer(Modifier.width(12.dp))
+        Text("Fayllar", Modifier.weight(1f), fontSize = 17.sp)
+        if (count > 0) Text(count.toString(), color = Muted, fontSize = 15.sp)
+        Text("›", Modifier.padding(start = 8.dp), color = Muted, fontSize = 20.sp)
     }
 }
 
@@ -339,52 +379,41 @@ private fun Status(web: WebMode) {
 private fun AddressCard(session: WebSession) {
     val context = LocalContext.current
     GlassCard(Modifier.fillMaxWidth()) {
-        Hint("Kompyuter brauzerida oching")
+        Hint("Kompyuter brauzerida oching (bitta Wi-Fi)")
         if (session.urls.isEmpty()) Text("Wi-Fi'ga ulanmagansiz")
         session.urls.forEach { url ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(url, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(url, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 IconButton({ copy(context, url) }) { Icon(painterResource(R.drawable.ic_copy), "Manzilni nusxalash", tint = Accent) }
             }
         }
-        Hint("Ogohlantirish chiqsa: \"Qo'shimcha\", keyin \"O'tish\"")
+        HorizontalDivider(thickness = 0.5.dp, color = Line)
         Hint("Kod")
         Text(session.code.chunked(3).joinToString(" "), fontWeight = FontWeight.Bold, fontSize = 36.sp)
+        Hint("Ogohlantirishda: \"Qo'shimcha\" → \"O'tish\"")
     }
 }
 
 @Composable
 private fun SecurityCard(fingerprint: String) {
     var open by rememberSaveable { mutableStateOf(false) }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button) { open = !open },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Group {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }
+                .heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(painterResource(R.drawable.ic_shield), null, tint = Accent)
-            Text("Xavfsizlikni tekshirish", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Text(if (open) "⌃" else "⌄", color = Muted, fontSize = 18.sp)
+            Spacer(Modifier.width(12.dp))
+            Text("Xavfsizlikni tekshirish", Modifier.weight(1f), fontSize = 17.sp)
+            Text(if (open) "⌄" else "›", color = Muted, fontSize = 20.sp)
         }
-        if (open) {
+        if (open) Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Hint("Brauzerda sertifikatning SHA-256 izi shu 5 juftlik bilan boshlansin (katta-kichik harf farqi yo'q):")
             FingerprintView(fingerprint)
-        }
-    }
-}
-
-@Composable
-private fun PowerButton(web: WebMode) {
-    val context = LocalContext.current
-    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
-    if (web.running) {
-        Button({ web.stop() }, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = Radius,
-            colors = ButtonDefaults.buttonColors(containerColor = Glass, contentColor = Danger)) {
-            Text("O'chirish", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        }
-    } else {
-        PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Yoqish", Modifier.fillMaxWidth(), !web.starting) {
-            // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
-            if (Build.VERSION.SDK_INT >= 33 &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else web.start()
         }
     }
 }
