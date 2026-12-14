@@ -4,7 +4,7 @@ Android telefon va kompyuter o'rtasida fayl, rasm, video, papka va matn yuborish
 Kompyuterga hech narsa o'rnatilmaydi: brauzer yetarli. Internet kerak emas.
 
 ## Ishlatish
-1. Telefonda "Brauzer rejimini yoqish"ni bosing.
+1. Telefonda "Yoqish"ni bosing.
 2. Kompyuter brauzerida ko'rsatilgan `https://...` manzilni oching.
 3. Sertifikat ogohlantirishida SHA-256 izini telefondagi bilan solishtiring.
 4. Kodni kiriting va telefonda ruxsat bering.

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onBack) { Text("‹ Orqaga") }
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Orqaga", tint = Ink) }
                 Spacer(Modifier.width(8.dp))
                 Title("Sozlamalar")
             }
@@ -58,29 +59,29 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
         item { Hint("UMUMIY") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow("Qurilma nomi", c.myName) { ask = Ask.NAME }
+                SettingRow(R.drawable.ic_phone, "Qurilma nomi", c.myName) { ask = Ask.NAME }
                 HorizontalDivider(color = Line)
-                SettingRow("Ko'rinish", THEMES.first { it.first == c.theme }.second) { ask = Ask.THEME }
+                SettingRow(R.drawable.ic_moon, "Ko'rinish", THEMES.first { it.first == c.theme }.second) { ask = Ask.THEME }
             }
         }
         item { Hint("FAYLLAR") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow("Saqlash papkasi", app.folderName) { ask = Ask.FOLDER }
+                SettingRow(R.drawable.ic_folder, "Saqlash papkasi", app.folderName) { ask = Ask.FOLDER }
                 HorizontalDivider(color = Line)
-                SettingRow("Tarixni tozalash", "Ro'yxat tozalanadi, fayllar qoladi") { ask = Ask.CLEAR }
+                SettingRow(R.drawable.ic_trash, "Tarixni tozalash", "Ro'yxat tozalanadi, fayllar qoladi") { ask = Ask.CLEAR }
             }
         }
         item { Hint("XAVFSIZLIK") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                SettingRow("Brauzer rejimi o'chishi", "${c.webMinutes} daqiqa ishlatilmasa") { ask = Ask.TIMEOUT }
+                SettingRow(R.drawable.ic_timer, "Brauzer rejimi o'chishi", "${c.webMinutes} daqiqa ishlatilmasa") { ask = Ask.TIMEOUT }
                 HorizontalDivider(color = Line)
-                SettingRow("Sertifikat izi", "Ko'rish va nusxalash") { ask = Ask.PRINT }
+                SettingRow(R.drawable.ic_shield, "Sertifikat izi", "Ko'rish va nusxalash") { ask = Ask.PRINT }
             }
         }
         item { Hint("ILOVA") }
-        item { GlassCard(Modifier.fillMaxWidth()) { SettingRow("Ilova haqida", "Versiya $version") { ask = Ask.ABOUT } } }
+        item { GlassCard(Modifier.fillMaxWidth()) { SettingRow(R.drawable.ic_info, "Ilova haqida", "Versiya $version") { ask = Ask.ABOUT } } }
     }
 
     val close = { ask = null }
@@ -125,10 +126,12 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, onClick: () -> Unit) = Row(
+private fun SettingRow(icon: Int, title: String, value: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    Icon(painterResource(icon), null, tint = Accent)
+    Spacer(Modifier.width(14.dp))
     Column(Modifier.weight(1f)) {
         Text(title, fontWeight = FontWeight.SemiBold)
         Hint(value)

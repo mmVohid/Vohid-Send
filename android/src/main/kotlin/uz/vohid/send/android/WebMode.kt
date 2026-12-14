@@ -36,6 +36,7 @@ class WebMode(private val app: Context, private val controller: Controller) {
         if (running || starting) return
         starting = true
         message = ""
+        controller.status = ""
         Thread {
             try {
                 val (tls, print) = tls()

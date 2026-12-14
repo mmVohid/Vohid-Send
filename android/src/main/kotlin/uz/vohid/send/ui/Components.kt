@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 private var darkNow by mutableStateOf(false)
 val Ink get() = if (darkNow) Color(0xFFEEF1F6) else Color(0xFF14181F)
 val Muted get() = if (darkNow) Color(0xFFA7B1C2) else Color(0xFF566072)
+val Success get() = if (darkNow) Color(0xFF6FD39A) else Color(0xFF17703F)
 val Accent get() = if (darkNow) Color(0xFF8AB0FF) else Color(0xFF1D5BD8)
 val Glass get() = if (darkNow) Color(0xFF1A2029) else Color.White
 val Line get() = if (darkNow) Color(0xFF2C3544) else Color(0xFFDDE2EA)
@@ -69,15 +70,14 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     }
 
 @Composable
-fun Tile(text: String, icon: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+fun Tile(text: String, icon: Int, modifier: Modifier, onClick: () -> Unit) = Column(
     modifier.height(84.dp).clip(Radius).background(Glass).border(1.dp, Line, Radius)
         .clickable(role = Role.Button, onClick = onClick),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
 ) {
-    val tint = if (enabled) Accent else Muted
-    Icon(painterResource(icon), null, tint = tint)
-    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = tint)
+    Icon(painterResource(icon), null, tint = Accent)
+    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
 }
 
 @Composable
