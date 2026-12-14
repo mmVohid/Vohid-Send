@@ -35,7 +35,8 @@ fun main(args: Array<String>) {
         override fun trusted(hash: String) = hash == saved
         override fun trust(hash: String, address: String): Boolean { saved = hash; return System.getenv("TRUST") != null }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
-    }, english = args.getOrNull(2) == "en")
+    }, english = args.getOrNull(2) == "en",
+        codeMillis = System.getenv("CODE_MS")?.toLong() ?: 3_600_000L)
     val data = "Salom telefondan".toByteArray()
     web.add(Shared("salom.txt", data.size.toLong()) { ByteArrayInputStream(data) })
     web.add(Shared("papka/ikkinchi o‘zbek.txt", data.size.toLong()) { ByteArrayInputStream(data) })

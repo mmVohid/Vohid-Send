@@ -1,5 +1,6 @@
 package uz.vohid.send.android
 
+import uz.vohid.send.CODE_MILLIS
 import uz.vohid.send.TRUST_DAYS
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.AnimatedContent
@@ -354,7 +355,7 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             c.progress?.let { p -> item { TransferCard(p, tr("Qabul qilinmoqda", "Receiving"), web::cancelIncoming) } }
             c.sending?.let { p -> item { TransferCard(p, tr("Yuborilmoqda", "Sending"), web::cancelSending) } }
             if (session != null) {
-                item { AddressCard(session) }
+                item { AddressCard(session, web::code) }
                 item { SecurityCard(session.fingerprint) }
             }
             // Yuborish faqat rejim yoqiq bo'lganda mumkin
@@ -459,7 +460,7 @@ private fun RowScope.FilesTile(icon: Int, color: Color, title: String, onClick: 
 }
 
 @Composable
-private fun AddressCard(session: WebSession) {
+private fun AddressCard(session: WebSession, code: () -> Pair<String, Int>?) {
     val context = LocalContext.current
     var qr by rememberSaveable { mutableStateOf(false) }
     GlassCard(Modifier.fillMaxWidth()) {
@@ -477,8 +478,21 @@ private fun AddressCard(session: WebSession) {
             if (qr) QrCode(url, Modifier.align(Alignment.CenterHorizontally))
         }
         HorizontalDivider(thickness = 0.5.dp, color = Line)
-        Hint(tr("Kod", "Code"))
-        Text(session.code.chunked(3).joinToString(" "), fontWeight = FontWeight.Bold, fontSize = 36.sp)
+        // Har soniyada yangilanadi: kod 45 soniyada almashadi
+        val now by produceState(code(), session) {
+            while (true) { value = code(); delay(250) }
+        }
+        val current = now
+        if (current == null) Text(tr("Kompyuter ulangan", "Computer connected"), color = Success, fontSize = 17.sp)
+        else {
+            val (digits, left) = current
+            Hint(tr("Kod", "Code"))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(digits.chunked(3).joinToString(" "), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 36.sp)
+                CircularProgressIndicator(progress = { left * 1000f / CODE_MILLIS }, Modifier.size(24.dp), strokeWidth = 3.dp)
+                Text(tr("$left s", "$left s"), Modifier.padding(start = 8.dp).widthIn(min = 36.dp), color = Muted, fontSize = 15.sp)
+            }
+        }
         Hint(tr("Ogohlantirishda: \"Qo'shimcha\" → \"O'tish\"", "On the warning: \"Advanced\" → \"Continue\""))
     }
 }

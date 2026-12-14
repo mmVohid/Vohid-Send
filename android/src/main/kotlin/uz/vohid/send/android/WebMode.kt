@@ -20,7 +20,7 @@ import javax.security.auth.x500.X500Principal
 private const val ALIAS = "vohid-send-web"
 
 data class Request(val address: String, val number: String)
-data class WebSession(val urls: List<String>, val code: String, val fingerprint: String)
+data class WebSession(val urls: List<String>, val fingerprint: String)
 
 /** "Brauzerga ulash" rejimi: telefon HTTPS server bo'ladi. */
 class WebMode(private val app: App, private val controller: Controller) {
@@ -52,7 +52,7 @@ class WebMode(private val app: App, private val controller: Controller) {
                 val port = web.start(controller.webPort)
                 server = web
                 val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
-                session = WebSession(urls, web.code, print)
+                session = WebSession(urls, print)
                 app.startForegroundService(Intent(app, WebService::class.java))
             } catch (e: Exception) {
                 message = tr("Server yoqilmadi", "Couldn't start the server") + ": ${e.message}"
@@ -75,6 +75,9 @@ class WebMode(private val app: App, private val controller: Controller) {
     }
 
     @Volatile private var keepDevice = false
+
+    /** Hozirgi kod va qolgan soniya; kompyuter ulangan bo'lsa null. */
+    fun code() = server?.codeLeft()
 
     fun cancelIncoming() { server?.cancelIncoming() }
     fun cancelSending() { server?.cancelSending() }

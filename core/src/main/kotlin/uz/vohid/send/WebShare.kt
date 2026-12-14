@@ -37,6 +37,7 @@ interface WebHost : Inbox {
 }
 
 const val TRUST_DAYS = 7
+const val CODE_MILLIS = 45_000L
 
 /** Brauzerga beriladigan narsa: fayl (open) yoki matn (text). */
 class Shared(val name: String, val size: Long, val text: String? = null, val open: (() -> InputStream)? = null)
@@ -83,10 +84,35 @@ private class Reply(out: OutputStream, var keep: Boolean) : FilterOutputStream(o
 class WebShare(private val tls: SSLContext, private val host: WebHost,
                private val idleMillis: Long = 10 * 60_000L,
                private val deviceName: String = "Telefon",
-               private val english: Boolean = false) {
+               private val english: Boolean = false,
+               private val codeMillis: Long = CODE_MILLIS) {
     private fun t(uz: String, en: String) = if (english) en else uz
 
-    val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
+    private val random = SecureRandom()
+    private var current = newCode()
+    private var previous = ""
+    private var expires = System.currentTimeMillis() + codeMillis
+
+    private fun newCode(): String = "%06d".format(random.nextInt(1_000_000))
+
+    /** Muddati o'tgan bo'lsa yangisiga almashtiradi: eski kod darhol ishlamay qoladi. */
+    @Synchronized
+    private fun rotate(now: Long = System.currentTimeMillis()) {
+        if (now < expires) return
+        previous = current
+        do { current = newCode() } while (current == previous)
+        expires += ((now - expires) / codeMillis + 1) * codeMillis
+    }
+
+    val code: String @Synchronized get() { rotate(); return current }
+
+    /** Ekranda ko'rsatish uchun: kod va qolgan soniya; kompyuter ulangach null. */
+    @Synchronized
+    fun codeLeft(): Pair<String, Int>? {
+        if (token != null) return null
+        rotate()
+        return current to ((expires - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+    }
     private val outbox = CopyOnWriteArrayList<Shared>()
     private val partials = LinkedHashMap<String, Partial>()
     private val finished = HashSet<String>()
@@ -313,7 +339,10 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         synchronized(this) {
             if (token != null || asking) return reply(out, "409 Conflict")
             if ((failed[address] ?: 0) >= MAX_TRIES_PER_IP) return reply(out, "429 Too Many Requests")
-            if (!MessageDigest.isEqual(given, code.toByteArray())) {
+            rotate()
+            if (!MessageDigest.isEqual(given, current.toByteArray())) {
+                // Hozirgina eskirgan kod: ulanmaydi, lekin xato urinish hisoblanmaydi (hujumchiga foydasi yo'q)
+                if (MessageDigest.isEqual(given, previous.toByteArray())) return reply(out, "410 Gone")
                 tries++
                 val mine = (failed[address] ?: 0) + 1
                 failed[address] = mine

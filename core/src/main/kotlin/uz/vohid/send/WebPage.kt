@@ -197,7 +197,7 @@ by('login').onsubmit=function(e){
   fetch('/api/login',{method:'POST',headers:H,body:by('code').value+' '+number}).then(function(r){
     by('matchBox').hidden=true;
     if(r.ok){by('login').hidden=true;by('app').hidden=false;by('pill').hidden=false;by('leave').hidden=false;timer=setInterval(refresh,2000);refresh();return}
-    var m={401:tx("Kod noto'g'ri",'Wrong code'),403:tx('Telefonda ruxsat berilmadi','Denied on the phone'),409:tx('Boshqa kompyuter ulangan','Another computer is connected'),429:tx("Juda ko'p urinish. Telefonda o'chirib, qaytadan yoqing",'Too many attempts. Turn it off and on again on the phone')};
+    var m={401:tx("Kod noto'g'ri",'Wrong code'),403:tx('Telefonda ruxsat berilmadi','Denied on the phone'),410:tx('Kod eskirdi, telefondagi yangi kodni yozing','The code expired, enter the new one from the phone'),409:tx('Boshqa kompyuter ulangan','Another computer is connected'),429:tx("Juda ko'p urinish. Telefonda o'chirib, qaytadan yoqing",'Too many attempts. Turn it off and on again on the phone')};
     by('loginStatus').textContent=m[r.status]||tx("Ulanib bo'lmadi",'Could not connect');
   }).catch(function(){by('matchBox').hidden=true;by('loginStatus').textContent=tx("Telefonga ulanib bo'lmadi",'Could not reach the phone')});
 };
