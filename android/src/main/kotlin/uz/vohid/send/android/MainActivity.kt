@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -47,18 +49,55 @@ class App : Application() {
     }
     val web by lazy { WebMode(controller) }
 
+    var folderName by mutableStateOf("Download/VohidSend"); private set
+
+    override fun onCreate() {
+        super.onCreate()
+        folderName = describe(folder())
+    }
+
+    private fun folder(): Uri? = getSharedPreferences("vohid-send", MODE_PRIVATE).getString("folder", null)?.let(Uri::parse)
+
+    private fun describe(uri: Uri?): String =
+        uri?.let { DocumentFile.fromTreeUri(this, it)?.name } ?: "Download/VohidSend"
+
+    fun chooseFolder(uri: Uri?) {
+        getSharedPreferences("vohid-send", MODE_PRIVATE).edit().putString("folder", uri?.toString()).apply()
+        folderName = describe(uri)
+    }
+
+    /** Foydalanuvchi tanlagan papkaga yozish. */
+    private fun incomingTo(tree: Uri, path: String): IncomingFile {
+        var dir = DocumentFile.fromTreeUri(this, tree)?.takeIf { it.canWrite() }
+            ?: error("Tanlangan papkaga yozib bo'lmadi. Sozlamalardan qayta tanlang")
+        path.split('/').dropLast(1).forEach { part ->
+            dir = dir.findFile(part)?.takeIf { it.isDirectory } ?: dir.createDirectory(part) ?: error("Papka yaratilmadi")
+        }
+        val name = path.substringAfterLast('/')
+        val file = dir.createFile(mime(name), name) ?: error("Faylni yaratib bo'lmadi")
+        val out = contentResolver.openOutputStream(file.uri) ?: error("Faylni ochib bo'lmadi")
+        return object : IncomingFile {
+            override val stream = out
+            override fun commit() = out.close()
+            override fun abort() { out.close(); file.delete() }
+        }
+    }
+
+    private fun mime(name: String) = MimeTypeMap.getSingleton()
+        .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
     /** Brauzer rejimi yoqilgan bo'lsa sahifaga, aks holda juftlangan kompyuterga. */
     fun deliver(items: List<SendItem>) = if (web.running) web.add(items) else controller.send(items)
     fun deliverText(text: String) = if (web.running) web.addText(text) else controller.sendText(text)
 
     /** Fayllar Download/VohidSend ichiga, ruxsat so'ramasdan (Android 10+) yoziladi. */
     private fun incoming(path: String): IncomingFile {
+        folder()?.let { return incomingTo(it, path) }
         val name = path.substringAfterLast('/')
         val folder = path.substringBeforeLast('/', "")
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, MimeTypeMap.getSingleton()
-                .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream")
+            put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
             put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VohidSend/$folder")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -113,7 +152,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         controller.sayHello()
-        setContent { GlassTheme(controller.theme) { Screen(controller, app.web) } }
+        setContent {
+            GlassTheme(controller.theme) {
+                var settings by rememberSaveable { mutableStateOf(false) }
+                SystemBars()
+                if (settings) SettingsScreen(app) { settings = false }
+                else Screen(controller, app.web) { settings = true }
+            }
+        }
         if (savedInstanceState == null) share(intent)
     }
 
@@ -140,12 +186,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Screen(c: Controller, web: WebMode) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun SystemBars() {
     val view = LocalView.current
     val dark = isDark()
     SideEffect {
-        view.keepScreenOn = c.progress != null || web.running
         (view.context as? android.app.Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !dark
@@ -153,6 +197,13 @@ private fun Screen(c: Controller, web: WebMode) {
             }
         }
     }
+}
+
+@Composable
+private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = LocalView.current
+    SideEffect { view.keepScreenOn = c.progress != null || web.running }
 
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(c::pair) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(it) }
@@ -174,7 +225,9 @@ private fun Screen(c: Controller, web: WebMode) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Title("Vohid Send") }
-                TextButton({ c.chooseTheme(!dark) }) { Text(if (dark) "Yorug' rejim" else "Qorong'i rejim") }
+                OutlinedIconButton(openSettings, Modifier.size(48.dp), shape = Radius) {
+                    Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent)
+                }
             }
         }
         item {

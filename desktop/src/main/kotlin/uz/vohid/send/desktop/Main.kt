@@ -148,7 +148,7 @@ fun main() = application {
                         NavigationDrawerItem({ Text(name) }, selected = tab == i, onClick = { tab = i })
                     }
                     val dark = isDark()
-                    TextButton({ c.chooseTheme(!dark) }) { Text(if (dark) "Yorug' rejim" else "Qorong'i rejim") }
+                    TextButton({ c.chooseTheme(if (dark) "light" else "dark") }) { Text(if (dark) "Yorug' rejim" else "Qorong'i rejim") }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Title(listOf("Yuborish", "Tarix", "Sozlamalar")[tab])

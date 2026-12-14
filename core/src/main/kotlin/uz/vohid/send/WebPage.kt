@@ -33,7 +33,7 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
 </head>
 <body>
 <main>
-<div class="row" style="justify-content:space-between"><h1>Vohid Send</h1><button type="button" class="ghost" id="theme"></button></div>
+<div class="row" style="justify-content:space-between"><div><h1>Vohid Send</h1><p class="hint">__DEVICE__</p></div><button type="button" class="ghost" id="theme"></button></div>
 <form id="login" class="card">
   <h2>Telefondagi 6 xonali kodni kiriting</h2>
   <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Ulanish kodi" required>

@@ -20,11 +20,13 @@ interface Store {
 }
 
 class Controller(
-    val myName: String,
+    defaultName: String,
     private val store: Store,
     private val openIncoming: (String, Long) -> IncomingFile,
 ) : Inbox {
     private var key: ByteArray = store.get("key")?.let(::decodeKey) ?: newKey().also { store.put("key", encodeKey(it)) }
+    var myName by mutableStateOf(store.get("name") ?: defaultName); private set
+    var webMinutes by mutableStateOf(store.get("webMinutes")?.toIntOrNull() ?: 10); private set
     var peer by mutableStateOf(loadPeer()); private set
     var progress by mutableStateOf<Progress?>(null); private set
     var status by mutableStateOf("")
@@ -32,9 +34,21 @@ class Controller(
     val history = mutableStateListOf<Entry>()
     var theme by mutableStateOf(store.get("theme")?.ifEmpty { null }); private set
 
-    fun chooseTheme(dark: Boolean) {
-        theme = if (dark) "dark" else "light"
-        store.put("theme", theme!!)
+    /** "dark", "light" yoki null (avtomatik). */
+    fun chooseTheme(value: String?) {
+        theme = value
+        store.put("theme", value ?: "")
+    }
+
+    fun rename(name: String) {
+        myName = name.trim().ifEmpty { return }
+        store.put("name", myName)
+        sayHello()
+    }
+
+    fun chooseWebMinutes(minutes: Int) {
+        webMinutes = minutes
+        store.put("webMinutes", minutes.toString())
     }
 
     private var startedAt = 0L

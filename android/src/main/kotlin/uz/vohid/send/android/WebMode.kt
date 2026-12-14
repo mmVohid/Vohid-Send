@@ -37,7 +37,7 @@ class WebMode(private val controller: Controller) {
         Thread {
             try {
                 val (tls, print) = tls()
-                val web = WebShare(tls, host)
+                val web = WebShare(tls, host, controller.webMinutes * 60_000L, controller.myName)
                 val port = web.start()
                 server = web
                 val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
@@ -48,6 +48,9 @@ class WebMode(private val controller: Controller) {
             starting = false
         }.start()
     }
+
+    /** Rejimni yoqmasdan sertifikat izini ko'rish uchun. */
+    fun certificate(): String = tls().second
 
     fun stop() {
         val web = server ?: return
@@ -87,6 +90,7 @@ class WebMode(private val controller: Controller) {
     }
 
     /** Sertifikat bir marta yaratiladi, maxfiy kalit AndroidKeyStore'dan chiqmaydi. */
+    @Synchronized
     private fun tls(): Pair<SSLContext, String> {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!store.containsAlias(ALIAS)) {

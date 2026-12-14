@@ -36,7 +36,8 @@ private class Request(val method: String, val path: String, val query: Map<Strin
 }
 
 class WebShare(private val tls: SSLContext, private val host: WebHost,
-               private val idleMillis: Long = 10 * 60_000L) {
+               private val idleMillis: Long = 10 * 60_000L,
+               private val deviceName: String = "Telefon") {
     val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
     private val outbox = CopyOnWriteArrayList<Shared>()
     private var server: ServerSocket? = null
@@ -63,7 +64,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             while (!s.isClosed) {
                 Thread.sleep(minOf(1000, idleMillis))
                 if (busy.get() == 0 && System.currentTimeMillis() - lastActivity > idleMillis)
-                    stop("10 daqiqa ishlatilmagani uchun o'chirildi")
+                    stop("${idleMillis / 60_000} daqiqa ishlatilmagani uchun o'chirildi")
             }
         }
         return s.localPort
@@ -145,7 +146,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         // Faqat IP manzil orqali murojaat (DNS rebinding'ga qarshi)
         val hostName = r.headers["host"]?.substringBeforeLast(':') ?: ""
         if (!hostName.matches(Regex("[0-9.]+"))) return reply(out, "403 Forbidden")
-        if (r.method == "GET" && r.path == "/") return reply(out, "200 OK", WEB_PAGE, "text/html; charset=utf-8")
+        if (r.method == "GET" && r.path == "/") return reply(out, "200 OK", page(), "text/html; charset=utf-8")
         // Boshqa saytlar so'rov yubora olmasligi uchun maxsus sarlavha talab qilinadi
         if (r.method == "POST" && r.headers["x-vohid"] != "1") return reply(out, "403 Forbidden")
         if (r.method == "POST" && r.path == "/api/login") return login(r, address, out)
@@ -204,6 +205,9 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         lastActivity = System.currentTimeMillis()
         reply(out, "200 OK", extra = "Set-Cookie: vs=$fresh; Path=/; HttpOnly; Secure; SameSite=Strict\r\n")
     }
+
+    private fun page() = WEB_PAGE.replace("__DEVICE__",
+        deviceName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
     private fun json(text: String) = buildString {
         append('"')
