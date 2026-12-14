@@ -21,6 +21,8 @@ interface Inbox {
     fun openFile(relativePath: String, size: Long): IncomingFile
     fun onProgress(name: String, done: Long, total: Long) {}
     fun onFileDone(name: String) {}
+    /** Aloqa uzildi: qabul qilingan qismi saqlanib, davomi kutilmoqda. */
+    fun onPaused(name: String) {}
     fun onText(from: String, text: String)
     fun onError(message: String) {}
     /** Bo'sh joy (bayt); noma'lum bo'lsa null. */

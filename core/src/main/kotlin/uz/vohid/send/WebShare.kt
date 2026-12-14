@@ -24,6 +24,7 @@ private const val MAX_CONNECTIONS = 48
 private const val IDLE_TIMEOUT = 15_000   // so'rovlar orasida ulanish ochiq turadigan vaqt
 private const val HEADER_TIMEOUT = 10_000L
 private const val SPARE_SPACE = 50L * 1024 * 1024
+private const val MAX_PARTIALS = 4
 
 interface WebHost : Inbox {
     /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob berilguncha kutadi. */
@@ -40,6 +41,13 @@ fun fingerprint(cert: Certificate): String =
 private class Request(val method: String, val path: String, val query: Map<String, String>,
                       val headers: Map<String, String>, val body: InputStream) {
     val length get() = headers["content-length"]?.toLongOrNull() ?: 0L
+}
+
+/** Chala kelgan fayl: aloqa uzilsa, kompyuter shu joydan davom ettiradi. */
+private class Partial(val name: String, val total: Long, val file: IncomingFile) {
+    var done = 0L
+    var busy = false
+    var cancelled = false
 }
 
 /** So'rov tanasini Content-Length bilan cheklaydi: ulanish qayta ishlatilishi uchun. */
@@ -61,6 +69,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
                private val deviceName: String = "Telefon") {
     val code: String = "%06d".format(SecureRandom().nextInt(1_000_000))
     private val outbox = CopyOnWriteArrayList<Shared>()
+    private val partials = LinkedHashMap<String, Partial>()
+    private val finished = HashSet<String>()
     private var server: ServerSocket? = null
     @Volatile private var token: String? = null
     @Volatile private var client: String? = null
@@ -102,6 +112,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         pool.shutdown()
         // Ochiq turgan ulanishlar ham darhol yopiladi
         open.keys.forEach { runCatching { it.close() } }
+        synchronized(partials) {
+            // Band bo'lganlarini o'z oqimi o'chiradi
+            partials.values.filter { !it.busy }.forEach { runCatching { it.file.abort() } }
+            partials.values.removeAll { !it.busy }
+        }
         host.onStopped(reason)
     }
 
@@ -226,6 +241,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
                 r.method == "GET" && r.path == "/api/file" -> download(r, out)
                 r.method == "GET" && r.path == "/api/zip" -> zip(out)
                 r.method == "POST" && r.path == "/api/upload" -> upload(r, out)
+                r.method == "GET" && r.path == "/api/offset" -> offset(r, out)
+                r.method == "POST" && r.path == "/api/cancel" -> cancel(r, out)
                 r.method == "POST" && r.path == "/api/text" -> {
                     if (r.length !in 1..MAX_TEXT.toLong()) return reply(out, "413 Payload Too Large")
                     val bytes = ByteArray(r.length.toInt())
@@ -330,33 +347,111 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         zip.finish()
     }
 
+    private fun id(r: Request) = r.query["id"]?.takeIf { it.length in 1..64 }
+
+    /** Qancha bayt yetib kelgani; -1 — fayl to'liq qabul qilingan. */
+    private fun offset(r: Request, out: OutputStream) {
+        val id = id(r) ?: return reply(out, "400 Bad Request")
+        synchronized(partials) {
+            val part = partials[id]
+            when {
+                id in finished -> reply(out, "200 OK", "-1")
+                part == null -> reply(out, "200 OK", "0")
+                part.busy -> reply(out, "409 Conflict")
+                else -> reply(out, "200 OK", "${part.done}")
+            }
+        }
+    }
+
+    private fun cancel(r: Request, out: OutputStream) {
+        val id = id(r) ?: return reply(out, "400 Bad Request")
+        synchronized(partials) {
+            val part = partials[id]
+            if (part != null) {
+                if (part.busy) part.cancelled = true
+                else {
+                    partials.remove(id)
+                    runCatching { part.file.abort() }
+                }
+            }
+        }
+        reply(out, "200 OK")
+    }
+
     private fun upload(r: Request, out: OutputStream) {
         val name = safeRelativePath(r.query["name"] ?: "fayl")
-        val size = r.headers["content-length"]?.toLongOrNull() ?: return reply(out, "411 Length Required")
+        val size = r.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
+            ?: return reply(out, "411 Length Required")
+        val id = id(r)
+        val offset = r.query["offset"]?.toLongOrNull() ?: 0L
+        if (offset < 0 || (offset > 0 && id == null)) return reply(out, "400 Bad Request")
+        val total = offset + size
+        if (id != null && synchronized(partials) { id in finished }) return reply(out, "200 OK")
         val free = host.freeSpace()
         if (free != null && size > free - SPARE_SPACE) {
             host.onError("Qabul qilinmadi: telefonda joy yetarli emas")
             return reply(out, "507 Insufficient Storage")
         }
-        val file = host.openFile(name, size)
+        val part = synchronized(partials) {
+            var old = id?.let { partials[it] }
+            if (old?.busy == true) return reply(out, "409 Conflict")
+            if (old != null && (old.name != name || old.total != total || old.done != offset)) {
+                if (offset != 0L) return reply(out, "409 Conflict")
+                partials.remove(id)
+                old.file.abort()
+                old = null
+            }
+            if (old == null && offset != 0L) return reply(out, "409 Conflict")
+            val current = old ?: Partial(name, total, host.openFile(name, total))
+            current.busy = true
+            current.cancelled = false
+            if (id != null) {
+                partials[id] = current
+                // Tashlab ketilgan eskilari o'chiriladi
+                val extra = partials.entries.filter { !it.value.busy }.take((partials.size - MAX_PARTIALS).coerceAtLeast(0))
+                extra.map { it.key }.forEach { partials.remove(it)?.file?.abort() }
+            }
+            current
+        }
         try {
             val buf = ByteArray(64 * 1024)
-            var done = 0L
-            while (done < size) {
-                val n = r.body.read(buf, 0, minOf(buf.size.toLong(), size - done).toInt())
-                if (n < 0) throw IOException("Fayl to'liq kelmadi")
-                file.stream.write(buf, 0, n)
-                done += n
+            while (part.done < total) {
+                // O'qishdagi xato — aloqa uzilishi; yozishdagi xato esa davom ettirib bo'lmaydigan xato
+                val n = try {
+                    r.body.read(buf, 0, minOf(buf.size.toLong(), total - part.done).toInt())
+                } catch (e: IOException) { -1 }
+                if (n < 0) break
+                part.file.stream.write(buf, 0, n)
+                part.done += n
                 lastActivity = System.currentTimeMillis()
-                host.onProgress(name, done, size)
+                host.onProgress(name, part.done, total)
             }
-            file.commit()
+            if (part.done == total) part.file.commit()
         } catch (e: Exception) {
-            file.abort()
+            synchronized(partials) { if (id != null) partials.remove(id) }
+            part.file.abort()
             host.onError("Qabul qilinmadi: ${e.message}")
             throw e
         }
-        host.onFileDone(name)
-        reply(out, "200 OK")
+        if (part.done == total) {
+            synchronized(partials) {
+                if (id != null) {
+                    partials.remove(id)
+                    finished.add(id)
+                }
+            }
+            host.onFileDone(name)
+            return reply(out, "200 OK")
+        }
+        val dropped = synchronized(partials) {
+            val drop = id == null || part.cancelled || server == null
+            if (drop) {
+                if (id != null) partials.remove(id)
+                part.file.abort()
+            } else part.busy = false
+            drop
+        }
+        if (dropped) host.onError("Qabul qilinmadi: ${name.substringAfterLast('/')}") else host.onPaused(name)
+        throw IOException("Fayl to'liq kelmadi")
     }
 }

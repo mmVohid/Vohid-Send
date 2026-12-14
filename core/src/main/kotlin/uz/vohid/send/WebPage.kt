@@ -112,7 +112,7 @@ input[type=checkbox]:checked::after{left:21px}
 <script>
 var by=function(id){return document.getElementById(id)};
 var H={'X-Vohid':'1'};
-var queue=[],current=null,free=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
+var queue=[],current=null,paused=0,free=null,shown=0,timer=null,total=0,done=0,unread=0,audio=null;
 function read(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function write(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 var prefs={auto:false,sound:true,enter:false,paste:true};
@@ -161,7 +161,7 @@ by('login').onsubmit=function(e){
 };
 function online(ok){by('pill').textContent=ok?'Ulangan':"Aloqa yo'q";by('pill').classList.toggle('off',!ok)}
 function finish(){
-  clearInterval(timer);queue=[];if(current)current.abort();
+  clearInterval(timer);queue=[];var job=current;current=null;if(job){clearTimeout(job.timer);if(job.xhr)job.xhr.abort()}
   by('app').hidden=true;by('gone').hidden=false;by('leave').hidden=true;online(false);
 }
 by('leave').onclick=function(){
@@ -221,49 +221,91 @@ function add(i){
 }
 function count(){by('total').textContent=total>1?total+' fayldan '+done+' tasi tayyor':''}
 function enqueue(list){
-  if(!current&&!queue.length){by('queue').textContent='';total=0;done=0}
+  if(!current&&!queue.length&&!paused){by('queue').textContent='';total=0;done=0}
   Array.prototype.forEach.call(list,function(f){
     var name=f.webkitRelativePath||f.name;
     var row=el('div','item'),label=el('span','name',name),state=el('span','sub','Navbatda'),bar=el('progress');
     bar.max=100;bar.value=0;bar.hidden=true;label.appendChild(state);label.appendChild(bar);
     var cancel=el('button','icon');cancel.type='button';cancel.innerHTML=svg('x');cancel.setAttribute('aria-label','Bekor qilish: '+name);cancel.title='Bekor qilish';
-    var job={file:f,name:name,state:state,bar:bar,cancel:cancel};
-    cancel.onclick=function(){
-      if(job.xhr)job.xhr.abort();
-      else{queue.splice(queue.indexOf(job),1);total--;cancel.hidden=true;state.textContent='Bekor qilindi';count()}
-    };
-    row.appendChild(badge(name));row.appendChild(label);row.appendChild(cancel);by('queue').appendChild(row);
+    var retry=el('button','ghost','Davom ettirish');retry.type='button';retry.hidden=true;
+    var job={file:f,name:name,state:state,bar:bar,cancel:cancel,retry:retry,last:0,id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')};
+    cancel.onclick=function(){cancelJob(job)};
+    retry.onclick=function(){paused--;retry.hidden=true;state.textContent='Navbatda';queue.push(job);next()};
+    row.appendChild(badge(name));row.appendChild(label);row.appendChild(retry);row.appendChild(cancel);by('queue').appendChild(row);
     queue.push(job);total++;
   });
   count();next();
 }
+function status(job,text){by('status').textContent=text+': '+job.name}
+function end(job,text,ok){
+  current=null;job.xhr=null;job.bar.hidden=true;job.cancel.hidden=true;
+  job.state.textContent=text;status(job,text);
+  if(ok)done++;
+  count();next();
+}
 function next(){
   if(current||!queue.length)return;
-  var job=queue.shift(),f=job.file;
-  if(free!==null&&f.size>free){
+  var job=queue.shift();
+  if(free!==null&&!job.started&&job.file.size>free){
     job.cancel.hidden=true;job.state.textContent="Telefonda joy yetarli emas";return next();
   }
-  var began=Date.now(),x=new XMLHttpRequest(),aborted=false;
-  current=job.xhr=x;job.bar.hidden=false;job.state.textContent='Yuborilmoqda';
-  x.open('POST','/api/upload?name='+encodeURIComponent(job.name));
+  current=job;job.tries=0;
+  if(job.started)resume(job);else send(job,0);
+}
+function send(job,offset){
+  var f=job.file,began=Date.now(),x=new XMLHttpRequest(),aborted=false;
+  job.started=true;job.xhr=x;job.bar.hidden=false;job.state.textContent='Yuborilmoqda';
+  x.open('POST','/api/upload?name='+encodeURIComponent(job.name)+'&id='+job.id+'&offset='+offset);
   x.setRequestHeader('X-Vohid','1');
   x.upload.onprogress=function(e){
     if(!e.lengthComputable)return;
-    var p=Math.floor(e.loaded*100/e.total),sec=(Date.now()-began)/1000,text=p+'% · '+size(e.loaded)+' / '+size(e.total);
-    if(sec>0.5){var v=e.loaded/sec;text+=' · '+size(v)+'/s · '+left(Math.ceil((e.total-e.loaded)/v))+' qoldi'}
+    var got=offset+e.loaded,p=f.size?Math.floor(got*100/f.size):100,sec=(Date.now()-began)/1000,text=p+'% · '+size(got)+' / '+size(f.size);
+    if(sec>0.5){var v=e.loaded/sec;text+=' · '+size(v)+'/s · '+left(Math.ceil((f.size-got)/v))+' qoldi'}
     job.bar.value=p;job.state.textContent=text;
   };
   x.onabort=function(){aborted=true};
   x.onloadend=function(){
-    current=null;job.xhr=null;job.bar.hidden=true;job.cancel.hidden=true;
-    var ok=x.status===200;
-    job.state.textContent=ok?'Yuborildi':aborted?'Bekor qilindi':x.status===507?'Telefonda joy yetarli emas':'Yuborilmadi';
-    by('status').textContent=(ok?'Yuborildi: ':aborted?'Bekor qilindi: ':'Yuborilmadi: ')+job.name;
-    if(ok)done++;else if(aborted)total--;
-    count();
-    if(x.status===401)finish();else next();
+    if(aborted||current!==job)return;
+    job.xhr=null;
+    if(x.status===200)end(job,'Yuborildi',true);
+    else if(x.status===401)finish();
+    else if(x.status===507)end(job,'Telefonda joy yetarli emas',false);
+    else retryLater(job);
   };
-  x.send(f);
+  x.send(offset?f.slice(offset):f);
+}
+// Aloqa uzilsa telefon qabul qilganini saqlab turadi: o'sha joydan davom etiladi
+function retryLater(job){
+  if(current!==job)return;
+  if(++job.tries>20){
+    current=null;paused++;job.bar.hidden=true;job.retry.hidden=false;
+    job.state.textContent='Uzilib qoldi';status(job,'Uzilib qoldi');next();return;
+  }
+  job.state.textContent="Aloqa uzildi, qayta ulanilmoqda...";
+  job.timer=setTimeout(function(){resume(job)},3000);
+}
+function resume(job){
+  fetch('/api/offset?id='+job.id).then(function(r){
+    if(current!==job)return;
+    if(r.status===401){finish();return}
+    if(!r.ok){retryLater(job);return}
+    return r.text().then(function(t){
+      if(current!==job)return;
+      var n=Number(t);
+      if(n<0){end(job,'Yuborildi',true);return}
+      if(n>job.last){job.last=n;job.tries=0}
+      send(job,n);
+    });
+  }).catch(function(){retryLater(job)});
+}
+function cancelJob(job){
+  var at=queue.indexOf(job);
+  if(at>=0)queue.splice(at,1);
+  if(current===job){current=null;clearTimeout(job.timer);if(job.xhr)job.xhr.abort()}
+  if(!job.retry.hidden){paused--;job.retry.hidden=true}
+  if(job.started)fetch('/api/cancel?id='+job.id,{method:'POST',headers:H}).catch(function(){});
+  total--;job.bar.hidden=true;job.cancel.hidden=true;job.state.textContent='Bekor qilindi';status(job,'Bekor qilindi');
+  count();next();
 }
 by('pickFiles').onclick=function(){by('files').click()};
 by('pickFolder').onclick=function(){by('folder').click()};

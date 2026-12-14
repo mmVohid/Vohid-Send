@@ -125,6 +125,7 @@ class Controller(
         val fresh = name != lastName || done < lastDone
         if (fresh) { lastName = name; startedAt = now }
         lastDone = done
+        if (progress == null) status = ""
         val percent = done * 100 / total.coerceAtLeast(1)
         if (!fresh && percent == lastPercent) return
         lastPercent = percent
@@ -134,6 +135,12 @@ class Controller(
 
     override fun onFileDone(name: String) {
         progress = null
+    }
+
+    override fun onPaused(name: String) {
+        progress = null
+        lastPercent = -1
+        status = "Aloqa uzildi, davomi kutilmoqda"
     }
 
     override fun onText(from: String, text: String) = received(Entry(text.take(60), "Qabul qilindi", text, isText = true))
