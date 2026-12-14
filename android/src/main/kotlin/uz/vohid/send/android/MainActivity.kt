@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -194,7 +195,8 @@ class MainActivity : ComponentActivity() {
                 // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
                 when (page) {
-                    "settings" -> SettingsScreen(app) { page = "home" }
+                    "settings" -> SettingsScreen(app, { page = "home" }) { page = "help" }
+                    "help" -> HelpScreen(app) { page = "settings" }
                     "received" -> FilesScreen(controller, sent = false) { page = "home" }
                     "sent" -> FilesScreen(controller, sent = true) { page = "home" }
                     else -> Screen(controller, app.web, { page = "settings" }) { page = it }
@@ -315,29 +317,26 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
     }
 
     web.pending?.let { request ->
-        AlertDialog(
-            onDismissRequest = { web.answer(false) },
-            title = { Text(tr("Ruxsat berasizmi?", "Allow connection?")) },
-            text = {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                    Text(tr("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}", "Allow only if the computer shows the same number. Address: ${request.address}"))
-                }
-            },
-            confirmButton = { TextButton({ web.answer(true) }) { Text(tr("Ruxsat berish", "Allow")) } },
-            dismissButton = { TextButton({ web.answer(false) }) { Text(tr("Rad etish", "Deny")) } },
-        )
+        // Tashqariga tasodifan bosish rad etib yubormasin
+        Alert(tr("Ruxsat berasizmi?", "Allow connection?"), listOf(
+            Action(tr("Rad etish", "Deny"), danger = true) { web.answer(false) },
+            Action(tr("Ruxsat berish", "Allow"), strong = true) { web.answer(true) },
+        ), { web.answer(false) }, closeOutside = false) {
+            Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}",
+                "Allow only if the computer shows the same number. Address: ${request.address}"),
+                fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
     }
 
-    if (writing) AlertDialog(
-        onDismissRequest = { writing = false },
-        title = { Text(tr("Matn yuborish", "Send text")) },
-        text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4) },
-        confirmButton = {
-            TextButton({ context.app.deliverText(text); text = ""; writing = false }, enabled = text.isNotBlank()) { Text(tr("Yuborish", "Send")) }
+    if (writing) Alert(tr("Matn yuborish", "Send text"), listOf(
+        Action(tr("Bekor qilish", "Cancel")) { writing = false },
+        Action(tr("Yuborish", "Send"), strong = true, enabled = text.isNotBlank()) {
+            context.app.deliverText(text); text = ""; writing = false
         },
-        dismissButton = { TextButton({ writing = false }) { Text(tr("Bekor qilish", "Cancel")) } },
-    )
+    ), { writing = false }, closeOutside = false) {
+        Field(text, { text = it }, tr("Yuboriladigan matn", "Text to send"), lines = 4)
+    }
 }
 
 private fun copy(context: Context, value: String) =

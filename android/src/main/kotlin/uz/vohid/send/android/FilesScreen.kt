@@ -87,28 +87,8 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            Column {
-                TextButton(onBack, contentPadding = PaddingValues(0.dp)) {
-                    Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(tr("Orqaga", "Back"), fontSize = 17.sp)
-                }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(3.dp)) {
-                filters().forEachIndexed { i, name ->
-                    val selected = i == filter
-                    Text(name,
-                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) Line else Color.Transparent)
-                            .clickable(role = Role.Tab) { filter = i }.padding(vertical = 12.dp),
-                        textAlign = TextAlign.Center, fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
+        item { BackLink(onBack) }
+        item { Segmented(filters().mapIndexed { i, name -> i to name }, filter) { filter = it } }
         if (groups.isEmpty()) item { Hint(tr("Bu yerda hali fayl yo'q.", "No files here yet.")) }
         groups.forEach { (title, entries) ->
             item { SectionTitle(title) }
@@ -164,35 +144,30 @@ private fun FileRow(c: Controller, entry: Entry) {
             Hint(details)
         }
     }
-        DropdownMenu(menu, { menu = false }) {
-            if (available) {
-                DropdownMenuItem({ Text(tr("Ulashish", "Share")) }, { menu = false; share(context, entry) })
-                DropdownMenuItem({ Text(if (entry.isSent) tr("Qayta yuborish", "Send again") else tr("Kompyuterga yuborish", "Send to computer")) },
-                    { menu = false; resend(context, entry) })
-            }
-            DropdownMenuItem({ Text(tr("O'chirish", "Delete"), color = Danger) }, { menu = false; confirm = true })
-        }
     }
+
+    if (menu) ActionSheet(entry.title.substringAfterLast('/'), buildList {
+        if (available) {
+            add(Action(tr("Ulashish", "Share")) { menu = false; share(context, entry) })
+            add(Action(if (entry.isSent) tr("Qayta yuborish", "Send again") else tr("Kompyuterga yuborish", "Send to computer")) {
+                menu = false; resend(context, entry)
+            })
+        }
+        add(Action(tr("O'chirish", "Delete"), danger = true) { menu = false; confirm = true })
+    }) { menu = false }
 
     if (confirm) {
         // Faqat kelgan fayl o'chirilishi mumkin: yuborilganlar foydalanuvchining asl fayllari
         val file = entry.uri.takeIf { !entry.isSent }
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(tr("O'chirilsinmi?", "Delete?")) },
-            text = { Text(entry.title.substringAfterLast('/'), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton({ confirm = false; c.remove(entry) }) { Text(tr("Faqat ro'yxatdan", "From list only")) }
-                    if (file != null) TextButton({
-                        confirm = false
-                        if (delete(context, file)) c.remove(entry)
-                        else Toast.makeText(context, tr("Faylni o'chirib bo'lmadi", "Couldn't delete the file"), Toast.LENGTH_SHORT).show()
-                    }) { Text(tr("Faylni ham o'chirish", "Delete file too"), color = Danger) }
-                }
-            },
-            dismissButton = { TextButton({ confirm = false }) { Text(tr("Bekor qilish", "Cancel")) } },
-        )
+        Alert(tr("O'chirilsinmi?", "Delete?"), buildList {
+            add(Action(tr("Faqat ro'yxatdan", "From list only")) { confirm = false; c.remove(entry) })
+            if (file != null) add(Action(tr("Faylni ham o'chirish", "Delete file too"), danger = true) {
+                confirm = false
+                if (delete(context, file)) c.remove(entry)
+                else Toast.makeText(context, tr("Faylni o'chirib bo'lmadi", "Couldn't delete the file"), Toast.LENGTH_SHORT).show()
+            })
+            add(Action(tr("Bekor qilish", "Cancel"), strong = true) { confirm = false })
+        }, { confirm = false }, message = entry.title.substringAfterLast('/'))
     }
 }
 
