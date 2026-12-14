@@ -2,6 +2,7 @@ package uz.vohid.send.android
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -117,6 +118,14 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
     }
 
     val close = { ask = null }
+    // Faqat ekran qayta ochiladi: yoqilgan rejim va ulanish uzilmaydi
+    val language = { value: Boolean ->
+        close()
+        if (value != english) {
+            c.chooseEnglish(value)
+            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+        }
+    }
     val cancel = Action(tr("Bekor qilish", "Cancel"), onClick = close)
     when (ask) {
         Ask.NAME -> {
@@ -129,8 +138,8 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
         }
         Ask.LANGUAGE -> ActionSheet("Til / Language · " + tr("Kompyuter sahifasi keyingi yoqishdan o'zgaradi",
             "The computer page changes next time you turn it on"), listOf(
-            Action("O'zbekcha", selected = !english) { c.chooseEnglish(false); close() },
-            Action("English", selected = english) { c.chooseEnglish(true); close() },
+            Action("O'zbekcha", selected = !english) { language(false) },
+            Action("English", selected = english) { language(true) },
         ), close)
         Ask.TIMEOUT -> ActionSheet(tr("Qachon o'chsin? Keyingi yoqishdan amal qiladi",
             "Turn off after? Applies next time you turn it on"), MINUTES.map { m ->
