@@ -1,0 +1,32 @@
+// Sinov serveri: keytool bilan yaratilgan sertifikat orqali WebShare'ni ishga tushiradi
+import uz.vohid.send.*
+import java.io.*
+import java.security.KeyStore
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+
+fun main(args: Array<String>) {
+    val pass = "sinov123".toCharArray()
+    val ks = KeyStore.getInstance("PKCS12").apply { File(args[0]).inputStream().use { load(it, pass) } }
+    val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
+    val tls = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+    val out = File(args[1])
+    val web = WebShare(tls, object : WebHost {
+        override fun approve(address: String) = true
+        override fun onStopped(reason: String) { println("STOP $reason") }
+        override fun openFile(relativePath: String, size: Long) = object : IncomingFile {
+            val file = File(out, relativePath).apply { parentFile.mkdirs() }
+            override val stream = file.outputStream()
+            override fun commit() = stream.close()
+            override fun abort() { stream.close(); file.delete() }
+        }
+        override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
+        override fun onHello(from: String, host: String, port: Int) {}
+    })
+    val data = "Salom telefondan".toByteArray()
+    web.add(Shared("salom.txt", data.size.toLong()) { ByteArrayInputStream(data) })
+    web.add(Shared("papka/ikkinchi o‘zbek.txt", data.size.toLong()) { ByteArrayInputStream(data) })
+    web.add(Shared("Matn", 0, "https://example.com <b>qalin</b>"))
+    println("PORT ${web.start(0)} CODE ${web.code}")
+    Thread.sleep(600_000)
+}

@@ -24,8 +24,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -41,6 +43,11 @@ class App : Application() {
         }
         Controller(Build.MODEL, store) { path, _ -> incoming(path) }
     }
+    val web by lazy { WebMode(controller) }
+
+    /** Brauzer rejimi yoqilgan bo'lsa sahifaga, aks holda juftlangan kompyuterga. */
+    fun deliver(items: List<SendItem>) = if (web.running) web.add(items) else controller.send(items)
+    fun deliverText(text: String) = if (web.running) web.addText(text) else controller.sendText(text)
 
     /** Fayllar Download/VohidSend ichiga, ruxsat so'ramasdan (Android 10+) yoziladi. */
     private fun incoming(path: String): IncomingFile {
@@ -89,9 +96,12 @@ private fun Context.folder(dir: DocumentFile, prefix: String): List<SendItem> = 
     if (it.isDirectory) folder(it, path) else listOf(item(it.uri, path))
 }
 
-private fun Context.sendUris(c: Controller, uris: List<Uri>) {
+private val Context.app get() = applicationContext as App
+
+private fun Context.sendUris(uris: List<Uri>) {
     if (uris.isNotEmpty()) Thread {
-        runCatching { uris.map { item(it) } }.onSuccess(c::send).onFailure { c.status = "Faylni o'qib bo'lmadi" }
+        runCatching { uris.map { item(it) } }.onSuccess { app.deliver(it) }
+            .onFailure { app.controller.status = "Faylni o'qib bo'lmadi" }
     }.start()
 }
 
@@ -101,8 +111,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         controller.sayHello()
-        setContent { GlassTheme { Screen(controller) } }
+        setContent { GlassTheme { Screen(controller, app.web) } }
         if (savedInstanceState == null) share(intent)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) app.web.stop()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -117,24 +132,24 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> return
         }
-        if (uris.isNotEmpty()) sendUris(controller, uris)
-        else intent.getStringExtra(Intent.EXTRA_TEXT)?.let(controller::sendText)
+        if (uris.isNotEmpty()) sendUris(uris)
+        else intent.getStringExtra(Intent.EXTRA_TEXT)?.let(app::deliverText)
     }
 }
 
 @Composable
-private fun Screen(c: Controller) {
+private fun Screen(c: Controller, web: WebMode) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = c.progress != null }
+    SideEffect { view.keepScreenOn = c.progress != null || web.running }
 
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(c::pair) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(c, it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(it) }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val dir = uri?.let { DocumentFile.fromTreeUri(context, it) } ?: return@rememberLauncherForActivityResult
         Thread {
             runCatching { context.folder(dir, dir.name ?: "papka") }
-                .onSuccess(c::send).onFailure { c.status = "Papkani o'qib bo'lmadi" }
+                .onSuccess { context.app.deliver(it) }.onFailure { c.status = "Papkani o'qib bo'lmadi" }
         }.start()
     }
     var writing by remember { mutableStateOf(false) }
@@ -160,6 +175,8 @@ private fun Screen(c: Controller) {
                 }
             }
         }
+        item { WebCard(web) }
+        if (web.running) item { Hint("Quyida tanlaganlaringiz brauzer sahifasiga chiqadi") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tile("Fayl", Modifier.weight(1f)) { files.launch(arrayOf("*/*")) }
@@ -181,8 +198,38 @@ private fun Screen(c: Controller) {
         title = { Text("Matn yuborish") },
         text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4) },
         confirmButton = {
-            TextButton({ c.sendText(text); text = ""; writing = false }, enabled = text.isNotBlank()) { Text("Yuborish") }
+            TextButton({ context.app.deliverText(text); text = ""; writing = false }, enabled = text.isNotBlank()) { Text("Yuborish") }
         },
         dismissButton = { TextButton({ writing = false }) { Text("Bekor qilish") } },
     )
+}
+
+@Composable
+private fun WebCard(web: WebMode) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Brauzerga ulash", fontWeight = FontWeight.SemiBold)
+        val session = web.session
+        if (session == null) {
+            Hint(web.message.ifEmpty { "Kompyuterga hech narsa o'rnatmasdan yuboring. Ikkalasi bitta Wi-Fi'da bo'lsin." })
+            PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Brauzer rejimini yoqish", Modifier.fillMaxWidth(), !web.starting) { web.start() }
+        } else {
+            Hint("1. Kompyuter brauzerida shu manzilni oching")
+            if (session.urls.isEmpty()) Text("Wi-Fi'ga ulanmagansiz")
+            session.urls.forEach { Text(it, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            Hint("2. Ogohlantirish chiqsa \"Qo'shimcha\", keyin \"O'tish\"ni bosing. Sertifikatning SHA-256 izi quyidagiga teng bo'lsin:")
+            Text(session.fingerprint, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Hint("3. Kodni kiriting")
+            Text(session.code.chunked(3).joinToString(" "), fontWeight = FontWeight.Bold, fontSize = 32.sp)
+            OutlinedButton({ web.stop() }, Modifier.fillMaxWidth()) { Text("O'chirish") }
+        }
+    }
+    web.pending?.let { address ->
+        AlertDialog(
+            onDismissRequest = { web.answer(false) },
+            title = { Text("Ruxsat berasizmi?") },
+            text = { Text("$address manzilidagi kompyuter ulanmoqchi. Kodni o'zingiz kiritgan bo'lsangizgina ruxsat bering.") },
+            confirmButton = { TextButton({ web.answer(true) }) { Text("Ruxsat berish") } },
+            dismissButton = { TextButton({ web.answer(false) }) { Text("Rad etish") } },
+        )
+    }
 }

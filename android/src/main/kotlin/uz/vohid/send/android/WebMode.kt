@@ -1,0 +1,108 @@
+package uz.vohid.send.android
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import uz.vohid.send.*
+import uz.vohid.send.ui.*
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.security.auth.x500.X500Principal
+
+private const val ALIAS = "vohid-send-web"
+
+data class WebSession(val urls: List<String>, val code: String, val fingerprint: String)
+
+/** "Brauzerga ulash" rejimi: telefon HTTPS server bo'ladi. */
+class WebMode(private val controller: Controller) {
+    var session by mutableStateOf<WebSession?>(null); private set
+    var pending by mutableStateOf<String?>(null); private set
+    var message by mutableStateOf(""); private set
+    var starting by mutableStateOf(false); private set
+    val running get() = session != null
+
+    private var server: WebShare? = null
+    private val answer = LinkedBlockingQueue<Boolean>()
+
+    fun start() {
+        if (running || starting) return
+        starting = true
+        message = ""
+        Thread {
+            try {
+                val (tls, print) = tls()
+                val web = WebShare(tls, host)
+                val port = web.start()
+                server = web
+                val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
+                session = WebSession(urls, web.code, print)
+            } catch (e: Exception) {
+                message = "Server yoqilmadi: ${e.message}"
+            }
+            starting = false
+        }.start()
+    }
+
+    fun stop() {
+        val web = server ?: return
+        Thread { web.stop() }.start()
+    }
+
+    fun answer(allow: Boolean) {
+        pending = null
+        answer.offer(allow)
+    }
+
+    fun add(items: List<SendItem>) = items.forEach {
+        server?.add(Shared(it.path, it.size, open = it.open))
+        controller.history.add(0, Entry(it.path, "Brauzerga qo'shildi · ${size(it.size)}"))
+    }
+
+    fun addText(text: String) {
+        server?.add(Shared("Matn", 0, text))
+        controller.history.add(0, Entry(text.take(60), "Brauzerga qo'shildi"))
+    }
+
+    private val host = object : WebHost, Inbox by controller {
+        override fun approve(address: String): Boolean {
+            answer.clear()
+            pending = address
+            val allowed = answer.poll(60, TimeUnit.SECONDS) == true
+            pending = null
+            return allowed
+        }
+
+        override fun onStopped(reason: String) {
+            server = null
+            session = null
+            message = reason
+            answer(false)
+        }
+    }
+
+    /** Sertifikat bir marta yaratiladi, maxfiy kalit AndroidKeyStore'dan chiqmaydi. */
+    private fun tls(): Pair<SSLContext, String> {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!store.containsAlias(ALIAS)) {
+            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
+                initialize(
+                    KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                        .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                            KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                        .setCertificateSubject(X500Principal("CN=Vohid Send"))
+                        .build()
+                )
+                generateKeyPair()
+            }
+        }
+        val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, null) }
+        val context = SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
+        return context to fingerprint(store.getCertificate(ALIAS))
+    }
+}
