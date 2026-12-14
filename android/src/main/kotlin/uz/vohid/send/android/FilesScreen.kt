@@ -47,6 +47,10 @@ private val Entry.kind: Kind
         else -> Kind.DOCUMENT
     }
 
+/** Men yuborganmi (eski versiyalardagi yozuvlar "Yuborildi" deb saqlangan). */
+val Entry.isSent: Boolean
+    get() = subtitle.contains("qo'shildi", ignoreCase = true) || subtitle.contains("yuborildi", ignoreCase = true)
+
 private val FILTERS = listOf("Barchasi", "Rasm", "Video", "Hujjat")
 
 private fun Entry.matches(filter: Int) = when (filter) {
@@ -68,12 +72,12 @@ private fun day(entry: Entry): String {
     }
 }
 
-/** "Hammasi" ekrani: tur bo'yicha filtr va kun bo'yicha guruhlar. */
+/** Kelgan yoki yuborilgan fayllar: tur bo'yicha filtr va kun bo'yicha guruhlar. */
 @Composable
-fun FilesScreen(c: Controller, onBack: () -> Unit) {
+fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf(0) }
     BackHandler(onBack = onBack)
-    val groups = c.history.filter { it.matches(filter) }.groupBy(::day)
+    val groups = c.history.filter { it.isSent == sent && it.matches(filter) }.groupBy(::day)
 
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
@@ -87,7 +91,7 @@ fun FilesScreen(c: Controller, onBack: () -> Unit) {
                     Spacer(Modifier.width(4.dp))
                     Text("Orqaga", fontSize = 17.sp)
                 }
-                Title("Fayllar")
+                Title(if (sent) "Men yuborgan" else "Menga kelgan")
             }
         }
         item {

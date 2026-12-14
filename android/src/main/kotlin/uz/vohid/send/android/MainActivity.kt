@@ -184,8 +184,9 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
                 when (page) {
                     "settings" -> SettingsScreen(app) { page = "home" }
-                    "files" -> FilesScreen(controller) { page = "home" }
-                    else -> Screen(controller, app.web, { page = "settings" }) { page = "files" }
+                    "received" -> FilesScreen(controller, sent = false) { page = "home" }
+                    "sent" -> FilesScreen(controller, sent = true) { page = "home" }
+                    else -> Screen(controller, app.web, { page = "settings" }) { page = it }
                 }
             }
         }
@@ -224,7 +225,7 @@ private fun SystemBars() {
 }
 
 @Composable
-private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFiles: () -> Unit) {
+private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFiles: (String) -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     SideEffect { view.keepScreenOn = c.progress != null }
@@ -276,7 +277,14 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                     SendTile(R.drawable.ic_folder, Purple, "Papka") { ready { tree.launch(null) } }
                 }
             }
-            item { FilesRow(c.history.size, openFiles) }
+            item {
+                val sent = c.history.count { it.isSent }
+                Group {
+                    FilesRow(R.drawable.ic_down, Success, "Menga kelgan", c.history.size - sent) { openFiles("received") }
+                    Separator()
+                    FilesRow(R.drawable.ic_up, Accent, "Men yuborgan", sent) { openFiles("sent") }
+                }
+            }
         }
     }
 
@@ -361,19 +369,20 @@ private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: (
 }
 
 @Composable
-private fun FilesRow(count: Int, onClick: () -> Unit) = Group {
+private fun FilesRow(icon: Int, color: Color, title: String, count: Int, onClick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_folder), null, tint = Muted)
+        Box(Modifier.size(32.dp).background(color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = color)
+        }
         Spacer(Modifier.width(12.dp))
-        Text("Fayllar", Modifier.weight(1f), fontSize = 17.sp)
+        Text(title, Modifier.weight(1f), fontSize = 17.sp)
         if (count > 0) Text(count.toString(), color = Muted, fontSize = 15.sp)
         Text("›", Modifier.padding(start = 8.dp), color = Muted, fontSize = 20.sp)
     }
-}
 
 @Composable
 private fun AddressCard(session: WebSession) {
