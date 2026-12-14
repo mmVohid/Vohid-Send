@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private val PANEL get() = if (isDark()) Color(0xFF2C2C2E) else Color.White
-private val HAIR get() = if (isDark()) Color(0xFF48484A) else Color(0xFFC6C6C8)
+private val PANEL: Color @Composable get() = if (isDark()) Color(0xFF2C2C2E) else Color.White
+private val HAIR: Color @Composable get() = if (isDark()) Color(0xFF48484A) else Color(0xFFC6C6C8)
 private val Corner = RoundedCornerShape(14.dp)
 
 /** Oyna tugmasi. [strong] asosiy amal, [danger] o'chirish kabi qaytmas amal. */
