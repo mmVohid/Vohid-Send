@@ -165,6 +165,8 @@ class WebMode(private val app: App, private val controller: Controller) {
             return true
         }
 
+        override fun onConnected() = buzz(app)
+
         override fun onStopped(reason: String) {
             server = null
             synchronized(notice) { session = null }

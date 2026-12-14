@@ -81,7 +81,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        controller.onReceived = { notifyReceived(this, it) }
+        controller.onReceived = { notifyReceived(this, it); buzz(this) }
         folderName = describe(folder())
     }
 

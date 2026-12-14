@@ -30,6 +30,8 @@ interface WebHost : Inbox {
     /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob berilguncha kutadi. */
     fun approve(address: String, number: String): Boolean
     fun onStopped(reason: String)
+    /** Kompyuter muvaffaqiyatli ulandi. */
+    fun onConnected() {}
     /** Shu belgili kompyuter eslab qolinganmi (kod baribir so'raladi). */
     fun trusted(hash: String): Boolean = false
     /** Ruxsat berilgach: egasi eslab qolishni tanlagan bo'lsa saqlaydi va true qaytaradi. */
@@ -379,6 +381,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
                 "Set-Cookie: vd=$remember; Path=/; Max-Age=${TRUST_DAYS * 86_400}; HttpOnly; Secure; SameSite=Strict\r\n"
         }
         reply(out, "200 OK", extra = cookies)
+        host.onConnected()
     }
 
     private fun page() = WEB_PAGE.replace("__LANG__", if (english) "en" else "uz").replace("__DEVICE__",
