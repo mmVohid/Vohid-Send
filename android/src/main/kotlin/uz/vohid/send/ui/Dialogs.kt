@@ -10,8 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -64,30 +67,33 @@ private fun ActionRow(action: Action, modifier: Modifier, center: Boolean) = Row
 }
 
 /** iOS "action sheet": pastdan chiqadigan tanlov, ostida alohida "Bekor qilish". */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionSheet(title: String, options: List<Action>, onDismiss: () -> Unit) =
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        val none = remember { MutableInteractionSource() }
-        Box(Modifier.fillMaxSize().clickable(none, null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
-            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(8.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().clip(Corner).background(PANEL)
-                        // Oyna ichidagi bosish uni yopmasin
-                        .clickable(none, null) {}
-                        .verticalScroll(rememberScrollState()).weight(1f, fill = false),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(title, Modifier.padding(16.dp), color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    options.forEach {
-                        HorizontalDivider(thickness = 0.5.dp, color = HAIR)
-                        ActionRow(it, Modifier.fillMaxWidth(), center = false)
-                    }
+    // ModalBottomSheet tizim tugmalari joyini o'zi hisobga oladi
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp)) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).clip(Corner).background(PANEL)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(title, Modifier.padding(16.dp), color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                options.forEach {
+                    HorizontalDivider(thickness = 0.5.dp, color = HAIR)
+                    ActionRow(it, Modifier.fillMaxWidth(), center = false)
                 }
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().clip(Corner).background(PANEL)) {
-                    ActionRow(Action(tr("Bekor qilish", "Cancel"), strong = true, onClick = onDismiss),
-                        Modifier.fillMaxWidth(), center = true)
-                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().clip(Corner).background(PANEL)) {
+                ActionRow(Action(tr("Bekor qilish", "Cancel"), strong = true, onClick = onDismiss),
+                    Modifier.fillMaxWidth(), center = true)
             }
         }
     }

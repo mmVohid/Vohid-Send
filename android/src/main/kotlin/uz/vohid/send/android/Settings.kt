@@ -98,6 +98,8 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
             Group {
                 ItemRow(R.drawable.ic_folder, Orange, tr("Saqlash papkasi", "Save folder"),
                     app.folderName.removePrefix("Download/")) { ask = Ask.FOLDER }
+                Separator()
+                ItemRow(R.drawable.ic_trash, Red, tr("Tarixni tozalash", "Clear history"), chevron = false) { ask = Ask.CLEAR }
             }
         }
         item { SectionTitle(tr("Xavfsizlik", "Security")) }
@@ -112,14 +114,6 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
             }
         }
         item { Group { ItemRow(R.drawable.ic_info, Gray, tr("Ilova haqida", "About"), version) { ask = Ask.ABOUT } } }
-        item {
-            Group {
-                Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { ask = Ask.CLEAR }.heightIn(min = 52.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(tr("Tarixni tozalash", "Clear history"), color = Danger, fontSize = 17.sp)
-                }
-            }
-        }
     }
 
     val close = { ask = null }
