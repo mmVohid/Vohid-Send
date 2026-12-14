@@ -119,14 +119,3 @@ fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
     if (p.speed > 0) Hint("${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} qoldi")
 }
 
-@Composable
-fun EntryRow(entry: Entry, onCopy: (String) -> Unit) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
-        Hint(entry.subtitle)
-    }
-    entry.text?.let { full -> TextButton({ onCopy(full) }) { Text("Nusxalash") } }
-}

@@ -9,7 +9,16 @@ import java.io.InputStream
 
 class SendItem(val path: String, val size: Long, val open: () -> InputStream)
 data class Progress(val name: String, val done: Long, val total: Long, val speed: Long)
-data class Entry(val title: String, val subtitle: String, val text: String? = null)
+/** Tarix yozuvi. [time] = 0 eski yozuvlarda, [size] = -1 noma'lum. [text] diskka yozilmaydi. */
+data class Entry(
+    val title: String,
+    val subtitle: String,
+    val text: String? = null,
+    val time: Long = System.currentTimeMillis(),
+    val size: Long = -1,
+    val uri: String? = null,
+    val isText: Boolean = false,
+)
 
 interface Store {
     fun get(name: String): String?
@@ -48,7 +57,7 @@ class Controller(
     @Synchronized
     fun record(entry: Entry) {
         history.add(0, entry)
-        while (history.size > 20) history.removeAt(history.lastIndex)
+        while (history.size > 100) history.removeAt(history.lastIndex)
         save()
     }
 
@@ -60,14 +69,20 @@ class Controller(
 
     // Matnning to'liq nusxasi diskka yozilmaydi (parol yoki shaxsiy ma'lumot bo'lishi mumkin)
     private fun save() = store.put("history", history.joinToString("\n") {
-        "${it.title.clean()}\t${it.subtitle.clean()}"
+        listOf(it.title.clean(), it.subtitle.clean(), it.time, it.size, it.uri.orEmpty(), if (it.isText) 1 else 0)
+            .joinToString("\t")
     })
 
     private fun String.clean() = replace('\t', ' ').replace('\n', ' ')
 
     private fun load(): List<Entry> = store.get("history").orEmpty().split('\n').mapNotNull {
-        val parts = it.split('\t')
-        if (parts.size == 2) Entry(parts[0], parts[1]) else null
+        val p = it.split('\t')
+        when (p.size) {
+            2 -> Entry(p[0], p[1], time = 0) // 1.7 va undan eski yozuvlar
+            6 -> Entry(p[0], p[1], time = p[2].toLongOrNull() ?: 0, size = p[3].toLongOrNull() ?: -1,
+                uri = p[4].ifEmpty { null }, isText = p[5] == "1")
+            else -> null
+        }
     }
 
     private var startedAt = 0L
@@ -75,7 +90,15 @@ class Controller(
     private var lastDone = 0L
     private var lastPercent = -1L
 
-    override fun openFile(relativePath: String, size: Long) = openIncoming(relativePath, size)
+    override fun openFile(relativePath: String, size: Long): IncomingFile {
+        val file = openIncoming(relativePath, size)
+        return object : IncomingFile by file {
+            override fun commit() {
+                file.commit()
+                record(Entry(relativePath, "Qabul qilindi", size = size, uri = file.location))
+            }
+        }
+    }
 
     override fun onProgress(name: String, done: Long, total: Long) {
         val now = System.currentTimeMillis()
@@ -91,10 +114,9 @@ class Controller(
 
     override fun onFileDone(name: String) {
         progress = null
-        record(Entry(name, "Qabul qilindi"))
     }
 
-    override fun onText(from: String, text: String) = record(Entry(text.take(60), "$from · matn", text))
+    override fun onText(from: String, text: String) = record(Entry(text.take(60), "Qabul qilindi", text, isText = true))
 
     override fun onError(message: String) {
         progress = null

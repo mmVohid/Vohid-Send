@@ -68,12 +68,12 @@ class WebMode(private val app: Context, private val controller: Controller) {
 
     fun add(items: List<SendItem>) = items.forEach {
         server?.add(Shared(it.path, it.size, open = it.open))
-        controller.record(Entry(it.path, "Brauzerga qo'shildi · ${size(it.size)}"))
+        controller.record(Entry(it.path, "Qo'shildi", size = it.size))
     }
 
     fun addText(text: String) {
         server?.add(Shared("Matn", 0, text))
-        controller.record(Entry(text.take(60), "Brauzerga qo'shildi"))
+        controller.record(Entry(text.take(60), "Qo'shildi", isText = true))
     }
 
     private val host = object : WebHost, Inbox by controller {

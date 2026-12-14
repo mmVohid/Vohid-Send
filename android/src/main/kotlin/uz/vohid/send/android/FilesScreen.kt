@@ -1,0 +1,168 @@
+package uz.vohid.send.android
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import uz.vohid.send.ui.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private enum class Kind(val icon: Int, val color: Color) {
+    IMAGE(R.drawable.ic_image, Green),
+    VIDEO(R.drawable.ic_video, Purple),
+    TEXT(R.drawable.ic_text, Orange),
+    DOCUMENT(R.drawable.ic_file, Red),
+}
+
+private val Entry.kind: Kind
+    get() = if (isText) Kind.TEXT else when (title.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp" -> Kind.IMAGE
+        "mp4", "mkv", "mov", "avi", "webm", "3gp" -> Kind.VIDEO
+        else -> Kind.DOCUMENT
+    }
+
+private val FILTERS = listOf("Barchasi", "Rasm", "Video", "Hujjat")
+
+private fun Entry.matches(filter: Int) = when (filter) {
+    1 -> kind == Kind.IMAGE
+    2 -> kind == Kind.VIDEO
+    3 -> kind == Kind.DOCUMENT || kind == Kind.TEXT
+    else -> true
+}
+
+private fun Entry.localTime() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
+
+private fun day(entry: Entry): String {
+    if (entry.time == 0L) return "Oldinroq"
+    val date = entry.localTime().toLocalDate()
+    return when (date) {
+        LocalDate.now() -> "Bugun"
+        LocalDate.now().minusDays(1) -> "Kecha"
+        else -> date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+    }
+}
+
+/** "Hammasi" ekrani: tur bo'yicha filtr va kun bo'yicha guruhlar. */
+@Composable
+fun FilesScreen(c: Controller, onBack: () -> Unit) {
+    var filter by rememberSaveable { mutableStateOf(0) }
+    BackHandler(onBack = onBack)
+    val groups = c.history.filter { it.matches(filter) }.groupBy(::day)
+
+    LazyColumn(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Column {
+                TextButton(onBack, contentPadding = PaddingValues(0.dp)) {
+                    Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Orqaga", fontSize = 17.sp)
+                }
+                Title("Fayllar")
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(3.dp)) {
+                FILTERS.forEachIndexed { i, name ->
+                    val selected = i == filter
+                    Text(name,
+                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) Line else Color.Transparent)
+                            .clickable(role = Role.Tab) { filter = i }.padding(vertical = 12.dp),
+                        textAlign = TextAlign.Center, fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
+        if (groups.isEmpty()) item { Hint("Bu yerda hali fayl yo'q.") }
+        groups.forEach { (title, entries) ->
+            item { SectionTitle(title) }
+            item { FileGroup(entries) }
+        }
+    }
+}
+
+@Composable
+fun FileGroup(entries: List<Entry>) = Group {
+    entries.forEachIndexed { i, entry ->
+        if (i > 0) Separator()
+        FileRow(entry)
+    }
+}
+
+/** Bir qatorli fayl: tur belgisi, nomi, holati, o'lchami, vaqti. Bosilsa ochiladi yoki nusxalanadi. */
+@Composable
+private fun FileRow(entry: Entry) {
+    val context = LocalContext.current
+    val action: (() -> Unit)? = when {
+        entry.text != null -> ({ copyText(context, entry.text!!) })
+        entry.uri != null -> ({ open(context, entry.uri!!) })
+        else -> null
+    }
+    val details = listOfNotNull(
+        entry.subtitle,
+        if (entry.size >= 0) size(entry.size) else null,
+        if (entry.time > 0) entry.localTime().format(DateTimeFormatter.ofPattern("HH:mm")) else null,
+        if (entry.text != null) "nusxalash" else null,
+    ).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (action == null) Modifier else Modifier.clickable(role = Role.Button, onClick = action))
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(entry.kind.color), contentAlignment = Alignment.Center) {
+            Icon(painterResource(entry.kind.icon), null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            // Matnda "/" bo'lishi mumkin, shuning uchun faqat fayl yo'li qisqartiriladi
+            Text(if (entry.isText) entry.title else entry.title.substringAfterLast('/'),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+            Hint(details)
+        }
+    }
+}
+
+private fun copyText(context: Context, value: String) {
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", value))
+    Toast.makeText(context, "Nusxalandi", Toast.LENGTH_SHORT).show()
+}
+
+private fun open(context: Context, location: String) {
+    val uri = Uri.parse(location)
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, context.contentResolver.getType(uri))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }.onFailure { Toast.makeText(context, "Faylni ochib bo'lmadi", Toast.LENGTH_SHORT).show() }
+}

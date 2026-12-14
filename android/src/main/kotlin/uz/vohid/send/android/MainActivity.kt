@@ -85,6 +85,7 @@ class App : Application() {
         val out = contentResolver.openOutputStream(file.uri) ?: error("Faylni ochib bo'lmadi")
         return object : IncomingFile {
             override val stream = out
+            override val location = file.uri.toString()
             override fun commit() = out.close()
             override fun abort() { out.close(); file.delete() }
         }
@@ -117,6 +118,7 @@ class App : Application() {
         val out = contentResolver.openOutputStream(uri) ?: error("Faylni ochib bo'lmadi")
         return object : IncomingFile {
             override val stream = out
+            override val location = uri.toString()
             override fun commit() {
                 out.close()
                 contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
@@ -168,12 +170,15 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             GlassTheme(controller.theme) {
-                var settings by rememberSaveable { mutableStateOf(false) }
+                var page by rememberSaveable { mutableStateOf("home") }
                 SystemBars()
                 // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
-                if (settings) SettingsScreen(app) { settings = false }
-                else Screen(controller, app.web) { settings = true }
+                when (page) {
+                    "settings" -> SettingsScreen(app) { page = "home" }
+                    "files" -> FilesScreen(controller) { page = "home" }
+                    else -> Screen(controller, app.web, { page = "settings" }) { page = "files" }
+                }
             }
         }
         if (savedInstanceState == null) share(intent)
@@ -211,7 +216,7 @@ private fun SystemBars() {
 }
 
 @Composable
-private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
+private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFiles: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     SideEffect { view.keepScreenOn = c.progress != null }
@@ -268,15 +273,13 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
                 }
             }
             if (c.history.isNotEmpty()) {
-                item { SectionTitle("Oxirgi fayllar") }
                 item {
-                    Group {
-                        c.history.forEachIndexed { i, entry ->
-                            if (i > 0) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = Line)
-                            EntryRow(entry) { copy(context, it) }
-                        }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SectionTitle("Oxirgi fayllar") }
+                        TextButton(openFiles) { Text("Hammasi ›") }
                     }
                 }
+                item { FileGroup(c.history.take(3)) }
             }
         }
         // Asosiy amal doim pastda, bosh barmoq yetadigan joyda

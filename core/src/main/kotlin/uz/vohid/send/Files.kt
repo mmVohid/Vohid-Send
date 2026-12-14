@@ -10,6 +10,8 @@ const val MAX_TEXT = 60_000
 
 interface IncomingFile {
     val stream: OutputStream
+    /** Saqlangan faylni keyin ochish uchun manzil. */
+    val location: String? get() = null
     fun commit()
     fun abort()
 }
