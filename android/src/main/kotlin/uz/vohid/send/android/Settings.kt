@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,7 +114,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
             Dialog("SHA-256 izi", close, "Nusxalash", {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SHA-256", print))
                 close()
-            }) { Text(print, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+            }) { if (':' in print) FingerprintView(print) else Text(print) }
         }
         Ask.ABOUT -> Dialog("Vohid Send $version", close, "GitHub'da ochish",
             { links.openUri("https://github.com/mmVohid/Vohid-Send"); close() }) {

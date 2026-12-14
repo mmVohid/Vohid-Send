@@ -299,8 +299,8 @@ private fun WebCard(web: WebMode) {
             Hint("1. Kompyuter brauzerida shu manzilni oching")
             if (session.urls.isEmpty()) Text("Wi-Fi'ga ulanmagansiz")
             session.urls.forEach { Text(it, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-            Hint("2. Ogohlantirish chiqsa \"Qo'shimcha\", keyin \"O'tish\"ni bosing. Sertifikatning SHA-256 izi quyidagiga teng bo'lsin:")
-            Text(session.fingerprint, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+            Hint("2. Ogohlantirish chiqsa \"Qo'shimcha\", keyin \"O'tish\"ni bosing. Brauzerda sertifikatning SHA-256 izi shu 5 juftlik bilan boshlansin (katta-kichik harf farqi yo'q):")
+            FingerprintView(session.fingerprint)
             Hint("3. Kodni kiriting")
             Text(session.code.chunked(3).joinToString(" "), fontWeight = FontWeight.Bold, fontSize = 32.sp)
             OutlinedButton({ web.stop() }, Modifier.fillMaxWidth()) { Text("O'chirish") }

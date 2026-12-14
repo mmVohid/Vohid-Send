@@ -1,0 +1,52 @@
+package uz.vohid.send.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val STICKERS = ("🐶 🐱 🦊 🐻 🐼 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🦆 🦉 🐴 🦄 🐝 🦋 🐢 🐍 🐙 🐬 🐳 🐘 🦒 " +
+    "🌵 🌲 🌴 🍀 🍁 🍄 🌻 🌙 ⭐ 🔥 🌈 ⛄ 🍎 🍌 🍉 🍇 🍓 🍒 🍍 🥕 🌽 🍕 🍩 🎂 " +
+    "⚽ 🏀 🎲 🎸 🎺 🚗 🚲 🚀 ⛵ ⚓ 🔑 🔔 💡 🎁").split(" ")
+
+private val TILES = listOf(
+    Color(0xFFE6F1FB) to Color(0xFF0C447C),
+    Color(0xFFE1F5EE) to Color(0xFF085041),
+    Color(0xFFFAEEDA) to Color(0xFF633806),
+    Color(0xFFFBEAF0) to Color(0xFF72243E),
+    Color(0xFFEEEDFE) to Color(0xFF3C3489),
+)
+
+/** Izdan 5 xil stiker: bitta telefon uchun doim bir xil. */
+private fun stickers(bytes: List<String>): List<String> {
+    val left = STICKERS.toMutableList()
+    return bytes.takeLast(5).map { left.removeAt(it.toInt(16) % left.size) }
+}
+
+/** 5 ta stiker (bezak) va brauzerdagi iz bilan solishtiriladigan dastlabki 5 juftlik. */
+@Composable
+fun FingerprintView(fingerprint: String) {
+    val bytes = fingerprint.split(':')
+    var full by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        stickers(bytes).forEach { Text(it, fontSize = 32.sp) }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        bytes.take(5).forEachIndexed { i, pair ->
+            val (ground, ink) = TILES[i]
+            Text(pair, Modifier.weight(1f).background(ground, RoundedCornerShape(8.dp)).padding(vertical = 8.dp),
+                color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+        }
+    }
+    TextButton({ full = !full }) { Text(if (full) "To'liq izni yashirish" else "To'liq iz") }
+    if (full) Text(fingerprint, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+}
