@@ -9,6 +9,7 @@ import java.io.InputStream
 
 /** [uri] keyin qayta yuborish va ulashish uchun. */
 class SendItem(val path: String, val size: Long, val uri: String? = null, val open: () -> InputStream)
+data class Trusted(val hash: String, val until: Long, val address: String)
 data class Progress(val name: String, val done: Long, val total: Long, val speed: Long)
 /** Tarix yozuvi. [time] = 0 eski yozuvlarda, [size] = -1 noma'lum. [text] diskka yozilmaydi. */
 data class Entry(
@@ -140,6 +141,33 @@ class Controller(
         val elapsed = now - startedAt
         progress = Progress(name, done, total, if (elapsed > 500) done * 1000 / elapsed else 0)
     }
+
+    /** Birinchi ochilishdagi tanishtiruv. */
+    var intro by mutableStateOf(store.get("intro") == null); private set
+    fun finishIntro() { store.put("intro", "1"); intro = false }
+
+    /** Eslab qolingan kompyuterlar: belgi xeshi, muddati, manzili. */
+    var trusted by mutableStateOf(loadTrusted()); private set
+
+    private fun loadTrusted() = store.get("trusted").orEmpty().split('\n').mapNotNull {
+        val p = it.split('\t')
+        val until = p.getOrNull(1)?.toLongOrNull()
+        if (p.size == 3 && until != null && until > System.currentTimeMillis()) Trusted(p[0], until, p[2]) else null
+    }
+
+    private fun saveTrusted(list: List<Trusted>) {
+        trusted = list
+        store.put("trusted", list.joinToString("\n") { "${it.hash}\t${it.until}\t${it.address}" })
+    }
+
+    @Synchronized
+    fun addTrusted(hash: String, address: String, days: Int) = saveTrusted(
+        loadTrusted().filter { it.address != address } + Trusted(hash, System.currentTimeMillis() + days * 86_400_000L, address))
+
+    fun isTrusted(hash: String) = loadTrusted().any { it.hash == hash }
+
+    @Synchronized
+    fun forgetTrusted() = saveTrusted(emptyList())
 
     override fun onFileDone(name: String) {
         progress = null

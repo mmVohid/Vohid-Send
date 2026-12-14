@@ -17,12 +17,23 @@ fun main(args: Array<String>) {
         override fun onStopped(reason: String) { println("STOP $reason") }
         override fun openFile(relativePath: String, size: Long) = object : IncomingFile {
             val file = File(out, relativePath).apply { parentFile.mkdirs() }
-            override val stream = file.outputStream()
+            // SLOW: sekin yozish, yuklash o'rtasida bekor qilishni sinash uchun
+            override val stream: OutputStream = object : FilterOutputStream(file.outputStream()) {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (System.getenv("SLOW") != null) Thread.sleep(20)
+                    this.out.write(b, off, len)
+                }
+            }
             override fun commit() = stream.close()
             override fun abort() { stream.close(); file.delete() }
         }
         override fun onSending(id: Int, name: String, done: Long, total: Long) { if (done == total && System.getenv("SENDLOG") != null) println("SEND $id $done/$total") }
+        override fun onError(message: String) { if (System.getenv("SLOW") != null) println("ERR $message") }
+        override fun onPaused(name: String) { if (System.getenv("SLOW") != null) println("PAUSED $name") }
         override fun onSent(id: Int) { if (System.getenv("SENDLOG") != null) println("SENT $id") }
+        private var saved = ""
+        override fun trusted(hash: String) = hash == saved
+        override fun trust(hash: String, address: String): Boolean { saved = hash; return System.getenv("TRUST") != null }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
     }, english = args.getOrNull(2) == "en")
     val data = "Salom telefondan".toByteArray()
@@ -30,5 +41,8 @@ fun main(args: Array<String>) {
     web.add(Shared("papka/ikkinchi o‘zbek.txt", data.size.toLong()) { ByteArrayInputStream(data) })
     web.add(Shared("Matn", 0, "https://example.com <b>qalin</b>"))
     println("PORT ${web.start(0)} CODE ${web.code}")
+    kotlin.concurrent.thread(isDaemon = true) {
+        while (true) when (readLine() ?: break) { "ci" -> web.cancelIncoming(); "co" -> web.cancelSending() }
+    }
     Thread.sleep(600_000)
 }

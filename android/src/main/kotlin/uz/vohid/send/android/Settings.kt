@@ -31,7 +31,7 @@ import uz.vohid.send.WEB_PORT
 import uz.vohid.send.isUsablePort
 import uz.vohid.send.ui.*
 
-private enum class Ask { LANGUAGE, NAME, FOLDER, CLEAR, TIMEOUT, PORT, PRINT, ABOUT }
+private enum class Ask { TRUSTED, LANGUAGE, NAME, FOLDER, CLEAR, TIMEOUT, PORT, PRINT, ABOUT }
 
 private fun themes() = listOf(null to tr("Avtomatik", "Auto"), "light" to tr("Yorug'", "Light"), "dark" to tr("Qorong'i", "Dark"))
 private val MINUTES = listOf(5, 10, 30)
@@ -112,6 +112,8 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
                 ItemRow(R.drawable.ic_port, Orange, "Port", c.webPort.toString()) { ask = Ask.PORT }
                 Separator()
                 ItemRow(R.drawable.ic_shield, Blue, tr("Sertifikat izi", "Certificate fingerprint")) { ask = Ask.PRINT }
+                Separator()
+                ItemRow(R.drawable.ic_laptop, Gray, tr("Ishonchli kompyuterlar", "Trusted computers"), c.trusted.size.toString()) { ask = Ask.TRUSTED }
             }
         }
         item { Group { ItemRow(R.drawable.ic_info, Gray, tr("Ilova haqida", "About"), version) { ask = Ask.ABOUT } } }
@@ -184,6 +186,15 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
             Action("GitHub", strong = true) { links.openUri("https://github.com/mmVohid/Vohid-Send"); close() }), close,
             message = tr("Telefon va kompyuter o'rtasida lokal tarmoq orqali fayl yuborish. Muallif: Vohid.",
                 "Send files between phone and computer over your local network. Author: Vohid."))
+        Ask.TRUSTED -> Alert(tr("Ishonchli kompyuterlar", "Trusted computers"), buildList {
+            add(Action(tr("Yopish", "Close"), onClick = close))
+            if (c.trusted.isNotEmpty()) add(Action(tr("Hammasini unutish", "Forget all"), danger = true) { c.forgetTrusted(); close() })
+        }, close, message = if (c.trusted.isEmpty()) tr("Hozircha yo'q. Ulanishga ruxsat berayotganda eslab qolishni belgilashingiz mumkin.",
+            "None yet. You can choose to remember one when allowing a connection.")
+            else c.trusted.joinToString("\n") {
+                it.address + " · " + java.text.SimpleDateFormat("dd.MM", java.util.Locale.US).format(java.util.Date(it.until)) +
+                    tr(" gacha", " (until)")
+            })
         null -> {}
     }
 }

@@ -311,6 +311,7 @@ function send(job,offset){
     job.xhr=null;
     if(x.status===200)end(job,tx('Yuborildi','Sent'),true);
     else if(x.status===401)finish();
+    else if(x.status===410)end(job,tx('Telefonda bekor qilindi','Cancelled on the phone'),false);
     else if(x.status===507)end(job,tx('Telefonda joy yetarli emas','Not enough space on the phone'),false);
     else retryLater(job);
   };
@@ -334,6 +335,7 @@ function resume(job){
     return r.text().then(function(t){
       if(current!==job)return;
       var n=Number(t);
+      if(n===-2){end(job,tx('Telefonda bekor qilindi','Cancelled on the phone'),false);return}
       if(n<0){end(job,tx('Yuborildi','Sent'),true);return}
       if(n>job.last){job.last=n;job.tries=0}
       send(job,n);

@@ -1,5 +1,7 @@
 package uz.vohid.send.android
 
+import uz.vohid.send.TRUST_DAYS
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -202,19 +204,22 @@ class MainActivity : ComponentActivity() {
                 SystemBars()
                 // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
-                // iOS kabi: ichkariga o'ngdan kiradi, orqaga chapdan qaytadi
-                AnimatedContent(page, transitionSpec = {
-                    val side = if (depth(targetState) >= depth(initialState)) 1 else -1
-                    slideInHorizontally(tween(280)) { it * side } togetherWith slideOutHorizontally(tween(280)) { -it * side }
-                }, label = "page") { shown ->
-                    when (shown) {
-                        "settings" -> SettingsScreen(app, { page = "home" }) { page = "help" }
-                        "help" -> HelpScreen(app) { page = "settings" }
-                        "received" -> FilesScreen(controller, sent = false) { page = "home" }
-                        "sent" -> FilesScreen(controller, sent = true) { page = "home" }
-                        else -> Screen(controller, app.web, { page = "settings" }) { page = it }
+                if (controller.intro) IntroScreen(controller::finishIntro) else {
+                    // iOS kabi: ichkariga o'ngdan kiradi, orqaga chapdan qaytadi
+                    AnimatedContent(page, transitionSpec = {
+                        val side = if (depth(targetState) >= depth(initialState)) 1 else -1
+                        slideInHorizontally(tween(280)) { it * side } togetherWith slideOutHorizontally(tween(280)) { -it * side }
+                    }, label = "page") { shown ->
+                        when (shown) {
+                            "settings" -> SettingsScreen(app, { page = "home" }) { page = "help" }
+                            "help" -> HelpScreen(app) { page = "settings" }
+                            "received" -> FilesScreen(controller, sent = false) { page = "home" }
+                            "sent" -> FilesScreen(controller, sent = true) { page = "home" }
+                            else -> Screen(controller, app.web, { page = "settings" }) { page = it }
+                        }
                     }
                 }
+                Approval(app.web)
             }
         }
         if (savedInstanceState == null) {
@@ -254,6 +259,31 @@ private fun depth(page: String) = when (page) {
     "home" -> 0
     "help" -> 2
     else -> 1
+}
+
+/** Ulanish so'rovi: qaysi ekranda bo'lsangiz ham chiqadi. */
+@Composable
+private fun Approval(web: WebMode) {
+    val request = web.pending ?: return
+    var keep by remember(request) { mutableStateOf(false) }
+    // Tashqariga tasodifan bosish rad etib yubormasin
+    Alert(tr("Ruxsat berasizmi?", "Allow connection?"), listOf(
+        Action(tr("Rad etish", "Deny"), danger = true) { web.answer(false) },
+        Action(tr("Ruxsat berish", "Allow"), strong = true) { web.answer(true, keep) },
+    ), { web.answer(false) }, closeOutside = false) {
+        Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}",
+            "Allow only if the computer shows the same number. Address: ${request.address}"),
+            fontSize = 13.sp, textAlign = TextAlign.Center)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(keep, role = Role.Checkbox) { keep = it },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Checkbox(keep, null)
+            Spacer(Modifier.width(8.dp))
+            Text(tr("$TRUST_DAYS kun eslab qol", "Remember for $TRUST_DAYS days"), fontSize = 15.sp)
+        }
+    }
 }
 
 @Composable
@@ -321,8 +351,8 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             }
             val note = web.message.ifEmpty { c.status }
             if (note.isNotEmpty()) item { Hint(note) }
-            c.progress?.let { p -> item { TransferCard(p, tr("Qabul qilinmoqda", "Receiving")) } }
-            c.sending?.let { p -> item { TransferCard(p, tr("Yuborilmoqda", "Sending")) } }
+            c.progress?.let { p -> item { TransferCard(p, tr("Qabul qilinmoqda", "Receiving"), web::cancelIncoming) } }
+            c.sending?.let { p -> item { TransferCard(p, tr("Yuborilmoqda", "Sending"), web::cancelSending) } }
             if (session != null) {
                 item { AddressCard(session) }
                 item { SecurityCard(session.fingerprint) }
@@ -345,19 +375,6 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                     FilesTile(R.drawable.ic_down, Success, tr("Kelgan", "Received")) { openFiles("received") }
                 }
             }
-        }
-    }
-
-    web.pending?.let { request ->
-        // Tashqariga tasodifan bosish rad etib yubormasin
-        Alert(tr("Ruxsat berasizmi?", "Allow connection?"), listOf(
-            Action(tr("Rad etish", "Deny"), danger = true) { web.answer(false) },
-            Action(tr("Ruxsat berish", "Allow"), strong = true) { web.answer(true) },
-        ), { web.answer(false) }, closeOutside = false) {
-            Text(request.number, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-            Text(tr("Kompyuter ekranida ham shu son chiqqan bo'lsagina ruxsat bering. Manzil: ${request.address}",
-                "Allow only if the computer shows the same number. Address: ${request.address}"),
-                fontSize = 13.sp, textAlign = TextAlign.Center)
         }
     }
 
@@ -444,6 +461,7 @@ private fun RowScope.FilesTile(icon: Int, color: Color, title: String, onClick: 
 @Composable
 private fun AddressCard(session: WebSession) {
     val context = LocalContext.current
+    var qr by rememberSaveable { mutableStateOf(false) }
     GlassCard(Modifier.fillMaxWidth()) {
         Hint(tr("Kompyuter brauzerida oching (bitta Wi-Fi)", "Open in the computer's browser (same Wi-Fi)"))
         if (session.urls.isEmpty()) Text(tr("Wi-Fi'ga ulanmagansiz", "Not connected to Wi-Fi"))
@@ -452,6 +470,11 @@ private fun AddressCard(session: WebSession) {
                 Text(url, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 IconButton({ copy(context, url) }) { Icon(painterResource(R.drawable.ic_copy), tr("Manzilni nusxalash", "Copy address"), tint = Accent) }
             }
+        }
+        session.urls.firstOrNull()?.let { url ->
+            Text(if (qr) tr("QR kodni yashirish", "Hide QR code") else tr("QR kod", "QR code"), color = Accent, fontSize = 15.sp,
+                modifier = Modifier.clickable(role = Role.Button) { qr = !qr }.heightIn(min = 48.dp).wrapContentHeight())
+            if (qr) QrCode(url, Modifier.align(Alignment.CenterHorizontally))
         }
         HorizontalDivider(thickness = 0.5.dp, color = Line)
         Hint(tr("Kod", "Code"))

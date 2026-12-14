@@ -30,7 +30,13 @@ interface WebHost : Inbox {
     /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob berilguncha kutadi. */
     fun approve(address: String, number: String): Boolean
     fun onStopped(reason: String)
+    /** Shu belgili kompyuter eslab qolinganmi (kod baribir so'raladi). */
+    fun trusted(hash: String): Boolean = false
+    /** Ruxsat berilgach: egasi eslab qolishni tanlagan bo'lsa saqlaydi va true qaytaradi. */
+    fun trust(hash: String, address: String): Boolean = false
 }
+
+const val TRUST_DAYS = 7
 
 /** Brauzerga beriladigan narsa: fayl (open) yoki matn (text). */
 class Shared(val name: String, val size: Long, val text: String? = null, val open: (() -> InputStream)? = null)
@@ -59,6 +65,16 @@ private class Body(private val source: InputStream, var left: Long) : InputStrea
     }
 }
 
+private class Chunked(private val out: OutputStream) : OutputStream() {
+    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len == 0) return
+        out.write("${Integer.toHexString(len)}\r\n".toByteArray())
+        out.write(b, off, len)
+        out.write("\r\n".toByteArray())
+    }
+}
+
 /** Javob yozuvchi: [keep] rost bo'lsa ulanish keyingi so'rov uchun ochiq qoladi. */
 private class Reply(out: OutputStream, var keep: Boolean) : FilterOutputStream(out) {
     override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
@@ -74,6 +90,8 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     private val outbox = CopyOnWriteArrayList<Shared>()
     private val partials = LinkedHashMap<String, Partial>()
     private val finished = HashSet<String>()
+    private val rejected = HashSet<String>()     // telefonda bekor qilingan yuklashlar
+    @Volatile private var cancelledSends = 0
     private var server: ServerSocket? = null
     @Volatile private var token: String? = null
     @Volatile private var client: String? = null
@@ -125,6 +143,21 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
     }
 
     private val sends = AtomicInteger()
+
+    /** Telefonda "Bekor qilish": kompyuterdan kelayotgan fayl tashlanadi. */
+    fun cancelIncoming() = synchronized(partials) {
+        partials.entries.toList().forEach { (id, part) ->
+            rejected.add(id)
+            if (part.busy) part.cancelled = true
+            else {
+                partials.remove(id)
+                runCatching { part.file.abort() }
+            }
+        }
+    }
+
+    /** Hozir kompyuterga berilayotganlar to'xtatiladi. */
+    fun cancelSending() { cancelledSends = sends.get() }
 
     fun add(item: Shared) {
         outbox.add(item)
@@ -226,8 +259,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         if (r.method == "POST" && r.headers["x-vohid"] != "1") return reply(out, "403 Forbidden")
         if (r.method == "POST" && r.path == "/api/login") return login(r, address, out)
 
-        val cookie = r.headers["cookie"]?.split(';')?.map { it.trim() }
-            ?.firstOrNull { it.startsWith("vs=") }?.removePrefix("vs=")
+        val cookie = cookie(r, "vs")
         val expected = token
         if (expected == null || cookie == null || address != client ||
             !MessageDigest.isEqual(cookie.toByteArray(), expected.toByteArray())
@@ -264,6 +296,12 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         }
     }
 
+    private fun cookie(r: Request, name: String) = r.headers["cookie"]?.split(';')?.map { it.trim() }
+        ?.firstOrNull { it.startsWith("$name=") }?.removePrefix("$name=")
+
+    private fun hash(value: String) =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
     private fun login(r: Request, address: String, out: OutputStream) {
         if (r.length !in 1..32) return reply(out, "400 Bad Request")
         val body = ByteArray(r.length.toInt()).also { DataInputStream(r.body).readFully(it) }
@@ -291,7 +329,9 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             out.flush()
             return stop(t("Kod ko'p marta xato kiritildi, server o'chirildi", "Too many wrong codes, server turned off"))
         }
-        val allowed = try { host.approve(address, number) } finally { asking = false }
+        val device = cookie(r, "vd")
+        val known = device != null && host.trusted(hash(device))
+        val allowed = try { known || host.approve(address, number) } finally { asking = false }
         if (!allowed || server == null) {
             // Rad etilgan manzil qayta-qayta so'rov chiqara olmaydi
             synchronized(this) { failed[address] = MAX_TRIES_PER_IP }
@@ -303,7 +343,13 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         lastActivity = System.currentTimeMillis()
         // Boshqa manzillardan ochilgan ulanishlar yopiladi
         open.filterValues { it != address }.keys.forEach { runCatching { it.close() } }
-        reply(out, "200 OK", extra = "Set-Cookie: vs=$fresh; Path=/; HttpOnly; Secure; SameSite=Strict\r\n")
+        var cookies = "Set-Cookie: vs=$fresh; Path=/; HttpOnly; Secure; SameSite=Strict\r\n"
+        if (!known) {
+            val remember = newToken()
+            if (host.trust(hash(remember), address)) cookies +=
+                "Set-Cookie: vd=$remember; Path=/; Max-Age=${TRUST_DAYS * 86_400}; HttpOnly; Secure; SameSite=Strict\r\n"
+        }
+        reply(out, "200 OK", extra = cookies)
     }
 
     private fun page() = WEB_PAGE.replace("__LANG__", if (english) "en" else "uz").replace("__DEVICE__",
@@ -333,7 +379,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             opener().use { source ->
                 head(out, "200 OK", "application/octet-stream", item.size,
                     "Content-Disposition: attachment; filename*=UTF-8''$name\r\n")
-                val sent = send(source, out) { host.onSending(key, item.name, it, item.size) }
+                val sent = send(key, source, out) { host.onSending(key, item.name, it, item.size) }
                 // Fayl o'lchami o'zgargan bo'lsa, ulanish qayta ishlatilmaydi
                 if (sent != item.size) (out as Reply).keep = false
             }
@@ -342,10 +388,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         }
     }
 
-    private fun send(source: InputStream, out: OutputStream, report: (Long) -> Unit): Long {
+    private fun send(key: Int, source: InputStream, out: OutputStream, report: (Long) -> Unit): Long {
         val buf = ByteArray(256 * 1024)
         var sent = 0L
         while (true) {
+            if (key <= cancelledSends) throw IOException("Telefonda bekor qilindi")
             val n = source.read(buf)
             if (n < 0) return sent
             out.write(buf, 0, n)
@@ -357,8 +404,10 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
 
     private fun zip(out: OutputStream) {
         (out as Reply).keep = false
-        head(out, "200 OK", "application/zip", null, "Content-Disposition: attachment; filename=VohidSend.zip\r\n")
-        val zip = ZipOutputStream(out)
+        head(out, "200 OK", "application/zip", null,
+            "Transfer-Encoding: chunked\r\nContent-Disposition: attachment; filename=VohidSend.zip\r\n")
+        // Bo'laklab yuboriladi: uzilsa, brauzer chala arxivni tayyor deb hisoblamaydi
+        val zip = ZipOutputStream(Chunked(out))
         val used = HashSet<String>()
         val key = sends.incrementAndGet()
         val total = outbox.filter { it.open != null }.sumOf { it.size }
@@ -371,10 +420,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             while (!used.add(name)) name = "${n++}_${safeRelativePath(item.name)}"
             zip.putNextEntry(ZipEntry(name))
             val before = done
-            done += open().use { source -> send(source, zip) { host.onSending(key, "VohidSend.zip", before + it, total) } }
+            done += open().use { source -> send(key, source, zip) { host.onSending(key, "VohidSend.zip", before + it, total) } }
             zip.closeEntry()
         }
         zip.finish()
+        out.write("0\r\n\r\n".toByteArray())
         } finally {
             host.onSent(key)
         }
@@ -388,6 +438,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         synchronized(partials) {
             val part = partials[id]
             when {
+                id in rejected -> reply(out, "200 OK", "-2")
                 id in finished -> reply(out, "200 OK", "-1")
                 part == null -> reply(out, "200 OK", "0")
                 part.busy -> reply(out, "409 Conflict")
@@ -419,6 +470,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         val offset = r.query["offset"]?.toLongOrNull() ?: 0L
         if (offset < 0 || (offset > 0 && id == null)) return reply(out, "400 Bad Request")
         val total = offset + size
+        if (id != null && synchronized(partials) { id in rejected }) return reply(out, "410 Gone")
         if (id != null && synchronized(partials) { id in finished }) return reply(out, "200 OK")
         val free = host.freeSpace()
         if (free != null && size > free - SPARE_SPACE) {
@@ -448,7 +500,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         }
         try {
             val buf = ByteArray(64 * 1024)
-            while (part.done < total) {
+            while (part.done < total && !part.cancelled) {
                 // O'qishdagi xato — aloqa uzilishi; yozishdagi xato esa davom ettirib bo'lmaydigan xato
                 val n = try {
                     r.body.read(buf, 0, minOf(buf.size.toLong(), total - part.done).toInt())
@@ -484,7 +536,10 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             } else part.busy = false
             drop
         }
-        if (dropped) host.onError(t("Qabul qilinmadi", "Not received") + ": ${name.substringAfterLast('/')}") else host.onPaused(name)
+        val byPhone = synchronized(partials) { id in rejected }
+        val reason = if (byPhone) t("Bekor qilindi", "Cancelled") else t("Qabul qilinmadi", "Not received")
+        if (dropped) host.onError("$reason: ${name.substringAfterLast('/')}") else host.onPaused(name)
+        if (byPhone) return reply(out, "410 Gone")
         throw IOException("Fayl to'liq kelmadi")
     }
 }

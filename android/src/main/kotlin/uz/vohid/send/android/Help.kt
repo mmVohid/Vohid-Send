@@ -1,5 +1,9 @@
 package uz.vohid.send.android
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,4 +70,20 @@ fun HelpScreen(app: App, onBack: () -> Unit) {
 @Composable
 private fun Card(vararg lines: String) = GlassCard(Modifier.fillMaxWidth()) {
     lines.forEach { Text(it, fontSize = 15.sp, lineHeight = 21.sp) }
+}
+
+/** Birinchi ochilishda uch qadam. */
+@Composable
+fun IntroScreen(onDone: () -> Unit) = Column(
+    Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    Spacer(Modifier.height(32.dp))
+    Text("Vohid Send", Modifier.fillMaxWidth(), fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    Card(
+        tr("1. Telefon va kompyuterni bitta Wi-Fi'ga ulang.", "1. Connect the phone and computer to the same Wi-Fi."),
+        tr("2. \"Yoqish\"ni bosib, manzilni brauzerda oching.", "2. Tap \"Turn on\" and open the address in a browser."),
+        tr("3. Kodni kiriting va telefonda ruxsat bering.", "3. Enter the code and allow on the phone."),
+    )
+    PrimaryButton(tr("Boshlash", "Get started"), Modifier.fillMaxWidth(), onClick = onDone)
 }

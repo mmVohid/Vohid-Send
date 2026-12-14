@@ -74,7 +74,13 @@ class WebMode(private val app: App, private val controller: Controller) {
         Thread { web.stop() }.start()
     }
 
-    fun answer(allow: Boolean) {
+    @Volatile private var keepDevice = false
+
+    fun cancelIncoming() { server?.cancelIncoming() }
+    fun cancelSending() { server?.cancelSending() }
+
+    fun answer(allow: Boolean, remember: Boolean = false) {
+        keepDevice = allow && remember
         pending = null
         answer.offer(allow)
     }
@@ -132,6 +138,15 @@ class WebMode(private val app: App, private val controller: Controller) {
             pending = null
             if (running) WebService.show(app, WebService.on())
             return allowed
+        }
+
+        override fun trusted(hash: String) = controller.isTrusted(hash)
+
+        override fun trust(hash: String, address: String): Boolean {
+            if (!keepDevice) return false
+            keepDevice = false
+            controller.addTrusted(hash, address, TRUST_DAYS)
+            return true
         }
 
         override fun onStopped(reason: String) {
