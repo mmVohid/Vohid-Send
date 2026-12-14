@@ -279,10 +279,9 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                 }
             }
             item {
-                val sent = c.history.count { it.isSent }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilesTile(R.drawable.ic_up, Accent, "Yuborgan", sent) { openFiles("sent") }
-                    FilesTile(R.drawable.ic_down, Success, "Kelgan", c.history.size - sent) { openFiles("received") }
+                    FilesTile(R.drawable.ic_up, Accent, "Yuborgan") { openFiles("sent") }
+                    FilesTile(R.drawable.ic_down, Success, "Kelgan") { openFiles("received") }
                 }
             }
         }
@@ -369,7 +368,7 @@ private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: (
 }
 
 @Composable
-private fun RowScope.FilesTile(icon: Int, color: Color, title: String, count: Int, onClick: () -> Unit) = Row(
+private fun RowScope.FilesTile(icon: Int, color: Color, title: String, onClick: () -> Unit) = Row(
     Modifier.weight(1f).clip(Radius).background(Glass).clickable(role = Role.Button, onClick = onClick)
         .heightIn(min = 56.dp).padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +378,6 @@ private fun RowScope.FilesTile(icon: Int, color: Color, title: String, count: In
     }
     Spacer(Modifier.width(9.dp))
     Text(title, Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (count > 0) Text(count.toString(), color = Muted, fontSize = 14.sp)
     Text("›", Modifier.padding(start = 6.dp), color = Muted, fontSize = 20.sp)
 }
 
