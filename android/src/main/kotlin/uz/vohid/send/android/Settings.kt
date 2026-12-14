@@ -100,7 +100,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit, onHelp: () -> Unit) {
                 ItemRow(R.drawable.ic_folder, Orange, tr("Saqlash papkasi", "Save folder"),
                     app.folderName.removePrefix("Download/")) { ask = Ask.FOLDER }
                 Separator()
-                ItemRow(R.drawable.ic_trash, Red, tr("Tarixni tozalash", "Clear history"), chevron = "") { ask = Ask.CLEAR }
+                ItemRow(R.drawable.ic_trash, Red, tr("Tarixni tozalash", "Clear history"), chevron = "", titleColor = Danger) { ask = Ask.CLEAR }
             }
         }
         item { SectionTitle(tr("Xavfsizlik", "Security")) }

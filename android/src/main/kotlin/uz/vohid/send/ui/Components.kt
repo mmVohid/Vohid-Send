@@ -70,7 +70,7 @@ fun SectionTitle(text: String) =
 
 /** iOS qatori: rangli belgi, nom, o'ngda qiymat va ">". */
 @Composable
-fun ItemRow(icon: Int, color: Color, title: String, value: String = "", chevron: String = "›", onClick: (() -> Unit)? = null) = Row(
+fun ItemRow(icon: Int, color: Color, title: String, value: String = "", chevron: String = "›", titleColor: Color = Ink, onClick: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth()
         .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
         .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -80,7 +80,7 @@ fun ItemRow(icon: Int, color: Color, title: String, value: String = "", chevron:
         Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Color.White)
     }
     Spacer(Modifier.width(14.dp))
-    Text(title, Modifier.weight(1f), fontSize = 17.sp)
+    Text(title, Modifier.weight(1f), color = titleColor, fontSize = 17.sp)
     if (value.isNotEmpty()) Text(value, Modifier.padding(start = 8.dp).widthIn(max = 150.dp), color = Muted,
         fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (chevron.isNotEmpty()) Text(chevron, Modifier.padding(start = 8.dp), color = Muted, fontSize = 20.sp)

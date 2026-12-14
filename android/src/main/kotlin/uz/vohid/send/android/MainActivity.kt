@@ -1,5 +1,14 @@
 package uz.vohid.send.android
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import uz.vohid.send.localAddresses
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -194,12 +203,18 @@ class MainActivity : ComponentActivity() {
                 SystemBars()
                 // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
                 BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
-                when (page) {
-                    "settings" -> SettingsScreen(app, { page = "home" }) { page = "help" }
-                    "help" -> HelpScreen(app) { page = "settings" }
-                    "received" -> FilesScreen(controller, sent = false) { page = "home" }
-                    "sent" -> FilesScreen(controller, sent = true) { page = "home" }
-                    else -> Screen(controller, app.web, { page = "settings" }) { page = it }
+                // iOS kabi: ichkariga o'ngdan kiradi, orqaga chapdan qaytadi
+                AnimatedContent(page, transitionSpec = {
+                    val side = if (depth(targetState) >= depth(initialState)) 1 else -1
+                    slideInHorizontally(tween(280)) { it * side } togetherWith slideOutHorizontally(tween(280)) { -it * side }
+                }, label = "page") { shown ->
+                    when (shown) {
+                        "settings" -> SettingsScreen(app, { page = "home" }) { page = "help" }
+                        "help" -> HelpScreen(app) { page = "settings" }
+                        "received" -> FilesScreen(controller, sent = false) { page = "home" }
+                        "sent" -> FilesScreen(controller, sent = true) { page = "home" }
+                        else -> Screen(controller, app.web, { page = "settings" }) { page = it }
+                    }
                 }
             }
         }
@@ -236,6 +251,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun depth(page: String) = when (page) {
+    "home" -> 0
+    "help" -> 2
+    else -> 1
+}
+
 @Composable
 private fun SystemBars() {
     val view = LocalView.current
@@ -268,6 +289,13 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                 .onSuccess { context.app.deliver(it) }.onFailure { c.status = tr("Papkani o'qib bo'lmadi", "Couldn't read the folder") }
         }.start()
     }
+    // Lokal tarmoq (Wi-Fi yoki hotspot) yo'qligini yoqishdan oldin bildiradi
+    val offline by produceState(false) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { localAddresses().isEmpty() }.getOrDefault(false) }
+            delay(3000)
+        }
+    }
     var writing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val session = web.session
@@ -290,6 +318,13 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
                 }
             }
             item { Status(web) }
+            if (!web.running && offline) item {
+                Group {
+                    ItemRow(R.drawable.ic_info, Orange, tr("Wi-Fi ulanmagan", "No Wi-Fi connection")) {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+                    }
+                }
+            }
             val note = web.message.ifEmpty { c.status }
                 .ifEmpty { if (session == null) tr("Telefon va kompyuter bitta Wi-Fi'da bo'lsin.", "Keep the phone and computer on the same Wi-Fi.") else "" }
             if (note.isNotEmpty()) item { Hint(note) }
@@ -309,7 +344,7 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilesTile(R.drawable.ic_up, Accent, tr("Yuborgan", "Sent")) { openFiles("sent") }
+                    FilesTile(R.drawable.ic_up, Accent, tr("Yuborilgan", "Sent")) { openFiles("sent") }
                     FilesTile(R.drawable.ic_down, Success, tr("Kelgan", "Received")) { openFiles("received") }
                 }
             }
