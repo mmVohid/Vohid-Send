@@ -1,5 +1,7 @@
 package uz.vohid.send.android
 
+import android.content.Context
+import android.content.Intent
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.getValue
@@ -20,7 +22,7 @@ private const val ALIAS = "vohid-send-web"
 data class WebSession(val urls: List<String>, val code: String, val fingerprint: String)
 
 /** "Brauzerga ulash" rejimi: telefon HTTPS server bo'ladi. */
-class WebMode(private val controller: Controller) {
+class WebMode(private val app: Context, private val controller: Controller) {
     var session by mutableStateOf<WebSession?>(null); private set
     var pending by mutableStateOf<String?>(null); private set
     var message by mutableStateOf(""); private set
@@ -42,6 +44,7 @@ class WebMode(private val controller: Controller) {
                 server = web
                 val urls = localAddresses().sortedBy { !it.startsWith("192.168.") }.map { "https://$it:$port" }
                 session = WebSession(urls, web.code, print)
+                app.startForegroundService(Intent(app, WebService::class.java))
             } catch (e: Exception) {
                 message = "Server yoqilmadi: ${e.message}"
             }
@@ -64,20 +67,22 @@ class WebMode(private val controller: Controller) {
 
     fun add(items: List<SendItem>) = items.forEach {
         server?.add(Shared(it.path, it.size, open = it.open))
-        controller.history.add(0, Entry(it.path, "Brauzerga qo'shildi · ${size(it.size)}"))
+        controller.record(Entry(it.path, "Brauzerga qo'shildi · ${size(it.size)}"))
     }
 
     fun addText(text: String) {
         server?.add(Shared("Matn", 0, text))
-        controller.history.add(0, Entry(text.take(60), "Brauzerga qo'shildi"))
+        controller.record(Entry(text.take(60), "Brauzerga qo'shildi"))
     }
 
     private val host = object : WebHost, Inbox by controller {
         override fun approve(address: String): Boolean {
             answer.clear()
             pending = address
+            WebService.show(app, "Kompyuter ulanmoqchi. Ruxsat berish uchun bosing")
             val allowed = answer.poll(60, TimeUnit.SECONDS) == true
             pending = null
+            if (running) WebService.show(app, WebService.ON)
             return allowed
         }
 
@@ -85,6 +90,7 @@ class WebMode(private val controller: Controller) {
             server = null
             session = null
             message = reason
+            app.stopService(Intent(app, WebService::class.java))
             answer(false)
         }
     }

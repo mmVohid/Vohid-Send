@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,11 +69,16 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     }
 
 @Composable
-fun Tile(text: String, modifier: Modifier, onClick: () -> Unit) = Box(
-    modifier.height(76.dp).clip(Radius).background(Glass).border(1.dp, Line, Radius)
+fun Tile(text: String, icon: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.height(84.dp).clip(Radius).background(Glass).border(1.dp, Line, Radius)
         .clickable(role = Role.Button, onClick = onClick),
-    contentAlignment = Alignment.Center,
-) { Text(text, fontWeight = FontWeight.SemiBold, color = Accent) }
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+) {
+    val tint = if (enabled) Accent else Muted
+    Icon(painterResource(icon), null, tint = tint)
+    Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = tint)
+}
 
 @Composable
 fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
@@ -82,9 +88,8 @@ fun TransferCard(p: Progress) = GlassCard(Modifier.fillMaxWidth()) {
         Text("${(fraction * 100).toInt()}%")
     }
     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(8.dp))
-    Hint("${if (p.incoming) "Qabul qilinmoqda" else "Yuborilmoqda"} · ${size(p.done)} / ${size(p.total)}")
+    Hint("Qabul qilinmoqda · ${size(p.done)} / ${size(p.total)}")
     if (p.speed > 0) Hint("${size(p.speed)}/s · ${timeLeft((p.total - p.done) / p.speed)} qoldi")
-    if (p.count > 1) Hint("${p.count} fayldan ${p.index - 1} tasi tayyor")
 }
 
 @Composable

@@ -7,11 +7,21 @@ android {
         applicationId = "uz.vohid.send"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    sourceSets["main"].java.srcDir("../shared-ui")
+
+    // Doimiy imzo: kalit GitHub secrets'dan keladi, repoda saqlanmaydi
+    val keystore = System.getenv("SIGNING_KEYSTORE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "vohid"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
 }
 kotlin { jvmToolchain(17) }
 
@@ -21,5 +31,4 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

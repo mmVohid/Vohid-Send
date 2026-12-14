@@ -1,6 +1,9 @@
 package uz.vohid.send.android
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.widget.Toast
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -14,9 +17,11 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -33,10 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.documentfile.provider.DocumentFile
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import uz.vohid.send.IncomingFile
 import uz.vohid.send.ui.*
+
+const val NOT_CONNECTED = "Avval brauzer rejimini yoqing"
 
 class App : Application() {
     val controller by lazy {
@@ -47,7 +53,7 @@ class App : Application() {
         }
         Controller(Build.MODEL, store) { path, _ -> incoming(path) }
     }
-    val web by lazy { WebMode(controller) }
+    val web by lazy { WebMode(this, controller) }
 
     var folderName by mutableStateOf("Download/VohidSend"); private set
 
@@ -86,9 +92,13 @@ class App : Application() {
     private fun mime(name: String) = MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
 
-    /** Brauzer rejimi yoqilgan bo'lsa sahifaga, aks holda juftlangan kompyuterga. */
-    fun deliver(items: List<SendItem>) = if (web.running) web.add(items) else controller.send(items)
-    fun deliverText(text: String) = if (web.running) web.addText(text) else controller.sendText(text)
+    fun deliver(items: List<SendItem>) {
+        if (web.running) web.add(items) else controller.status = NOT_CONNECTED
+    }
+
+    fun deliverText(text: String) {
+        if (web.running) web.addText(text) else controller.status = NOT_CONNECTED
+    }
 
     /** Fayllar Download/VohidSend ichiga, ruxsat so'ramasdan (Android 10+) yoziladi. */
     private fun incoming(path: String): IncomingFile {
@@ -151,21 +161,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        controller.sayHello()
+        // Uch tugmali panel qorong'i rejimda och rangli parda bilan qolmasin
+        window.isNavigationBarContrastEnforced = false
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             GlassTheme(controller.theme) {
                 var settings by rememberSaveable { mutableStateOf(false) }
                 SystemBars()
+                // Rejim yoqiq bo'lsa "Orqaga" ilovani yopmaydi, fonga o'tkazadi
+                BackHandler(enabled = app.web.running) { moveTaskToBack(true) }
                 if (settings) SettingsScreen(app) { settings = false }
                 else Screen(controller, app.web) { settings = true }
             }
         }
         if (savedInstanceState == null) share(intent)
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) app.web.stop()
-        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -201,11 +211,10 @@ private fun SystemBars() {
 
 @Composable
 private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = c.progress != null || web.running }
+    SideEffect { view.keepScreenOn = c.progress != null }
 
-    val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(c::pair) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { context.sendUris(it) }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val dir = uri?.let { DocumentFile.fromTreeUri(context, it) } ?: return@rememberLauncherForActivityResult
@@ -217,6 +226,11 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
     var writing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
 
+    fun ready(action: () -> Unit) {
+        if (web.running) action()
+        else Toast.makeText(context, NOT_CONNECTED, Toast.LENGTH_SHORT).show()
+    }
+
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(vertical = 20.dp),
@@ -225,36 +239,29 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Title("Vohid Send") }
-                OutlinedIconButton(openSettings, Modifier.size(48.dp), shape = Radius) {
+                OutlinedIconButton(openSettings, Modifier.size(48.dp), shape = Radius, border = BorderStroke(1.dp, Line)) {
                     Icon(painterResource(R.drawable.ic_settings), "Sozlamalar", tint = Accent)
                 }
             }
         }
-        item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(c.peer?.name ?: "Kompyuter ulanmagan", fontWeight = FontWeight.SemiBold)
-                Hint(c.status.ifEmpty { "Kompyuterdagi Vohid Send QR kodini skanerlang" })
-                PrimaryButton(if (c.peer == null) "QR kod bilan ulash" else "Boshqa kompyuterni ulash", Modifier.fillMaxWidth()) {
-                    scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        .setPrompt("Kompyuterdagi QR kodni ko'rsating").setBeepEnabled(false).setOrientationLocked(false))
-                }
-                if (c.peer != null) Row {
-                    TextButton({ c.sayHello() }) { Text("Qayta ulanish") }
-                    TextButton({ c.forget() }) { Text("Uzish") }
-                }
-            }
-        }
         item { WebCard(web) }
-        if (web.running) item { Hint("Quyida tanlaganlaringiz brauzer sahifasiga chiqadi") }
+        if (c.status.isNotEmpty()) item { Hint(c.status) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Fayl", Modifier.weight(1f)) { files.launch(arrayOf("*/*")) }
-                Tile("Rasm", Modifier.weight(1f)) { files.launch(arrayOf("image/*", "video/*")) }
-                Tile("Matn", Modifier.weight(1f)) { writing = true }
-                Tile("Papka", Modifier.weight(1f)) { tree.launch(null) }
+                val on = web.running
+                Tile("Fayl", R.drawable.ic_file, on, Modifier.weight(1f)) { ready { files.launch(arrayOf("*/*")) } }
+                Tile("Rasm", R.drawable.ic_image, on, Modifier.weight(1f)) { ready { files.launch(arrayOf("image/*", "video/*")) } }
+                Tile("Matn", R.drawable.ic_text, on, Modifier.weight(1f)) { ready { writing = true } }
+                Tile("Papka", R.drawable.ic_folder, on, Modifier.weight(1f)) { ready { tree.launch(null) } }
             }
         }
         c.progress?.let { p -> item { TransferCard(p) } }
+        item { Text("Oxirgi fayllar", fontWeight = FontWeight.SemiBold) }
+        if (c.history.isEmpty()) item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Hint("Hali hech narsa yuborilmagan.\n1. Brauzer rejimini yoqing\n2. Kompyuterda manzilni oching\n3. Fayl tanlang")
+            }
+        }
         items(c.history) { entry ->
             EntryCard(entry) {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Vohid Send", it))
@@ -275,12 +282,19 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit) {
 
 @Composable
 private fun WebCard(web: WebMode) {
+    val context = LocalContext.current
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { web.start() }
     GlassCard(Modifier.fillMaxWidth()) {
         Text("Brauzerga ulash", fontWeight = FontWeight.SemiBold)
         val session = web.session
         if (session == null) {
             Hint(web.message.ifEmpty { "Kompyuterga hech narsa o'rnatmasdan yuboring. Ikkalasi bitta Wi-Fi'da bo'lsin." })
-            PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Brauzer rejimini yoqish", Modifier.fillMaxWidth(), !web.starting) { web.start() }
+            PrimaryButton(if (web.starting) "Yoqilmoqda..." else "Brauzer rejimini yoqish", Modifier.fillMaxWidth(), !web.starting) {
+                // Android 13+ da bildirishnoma ruxsati so'raladi; rad etilsa ham rejim ishlaydi
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notify.launch(Manifest.permission.POST_NOTIFICATIONS) else web.start()
+            }
         } else {
             Hint("1. Kompyuter brauzerida shu manzilni oching")
             if (session.urls.isEmpty()) Text("Wi-Fi'ga ulanmagansiz")

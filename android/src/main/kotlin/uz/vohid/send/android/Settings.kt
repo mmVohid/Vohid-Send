@@ -103,7 +103,7 @@ fun SettingsScreen(app: App, onBack: () -> Unit) {
             Text(app.folderName)
             TextButton({ app.chooseFolder(null); close() }) { Text("Standart: Download/VohidSend") }
         }
-        Ask.CLEAR -> Dialog("Tarix tozalansinmi?", close, "Tozalash", { c.history.clear(); close() }) {
+        Ask.CLEAR -> Dialog("Tarix tozalansinmi?", close, "Tozalash", { c.clearHistory(); close() }) {
             Text("Qabul qilingan fayllar o'chmaydi.")
         }
         Ask.PRINT -> {

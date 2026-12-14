@@ -199,7 +199,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         }
         val allowed = try { host.approve(address) } finally { asking = false }
         if (!allowed || server == null) return reply(out, "403 Forbidden")
-        val fresh = encodeKey(newKey())
+        val fresh = newToken()
         client = address
         token = fresh
         lastActivity = System.currentTimeMillis()

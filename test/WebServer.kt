@@ -21,7 +21,6 @@ fun main(args: Array<String>) {
             override fun abort() { stream.close(); file.delete() }
         }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
-        override fun onHello(from: String, host: String, port: Int) {}
     })
     val data = "Salom telefondan".toByteArray()
     web.add(Shared("salom.txt", data.size.toLong()) { ByteArrayInputStream(data) })
