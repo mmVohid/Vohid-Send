@@ -362,7 +362,7 @@ private fun Screen(c: Controller, web: WebMode, openSettings: () -> Unit, openFi
             if (web.running) {
                 item { SectionTitle(tr("Yuborish", "Send")) }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(horizontal = 4.dp)) {
                         SendTile(R.drawable.ic_file, Blue, tr("Fayl", "File")) { files.launch(arrayOf("*/*")) }
                         SendTile(R.drawable.ic_image, Green, tr("Rasm", "Photo")) { files.launch(arrayOf("image/*", "video/*")) }
                         SendTile(R.drawable.ic_text, Orange, tr("Matn", "Text")) { writing = true }
@@ -434,7 +434,7 @@ private fun Status(web: WebMode) {
 
 @Composable
 private fun RowScope.SendTile(icon: Int, color: Color, label: String, onClick: () -> Unit) = Column(
-    Modifier.weight(1f).clip(Radius).background(Glass).clickable(role = Role.Button, onClick = onClick)
+    Modifier.weight(1f).clip(Radius).clickable(role = Role.Button, onClick = onClick)
         .padding(vertical = 12.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp),
