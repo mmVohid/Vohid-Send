@@ -159,6 +159,11 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
         ) return reply(out, "401 Unauthorized")
 
         if (r.method == "GET" && r.path == "/api/list") return reply(out, "200 OK", listJson(), "application/json")
+        if (r.method == "POST" && r.path == "/api/logout") {
+            reply(out, "200 OK")
+            out.flush()
+            return stop("Kompyuter ulanishni uzdi")
+        }
         lastActivity = System.currentTimeMillis()
         busy.incrementAndGet()
         try {
