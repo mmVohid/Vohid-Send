@@ -147,21 +147,21 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, number: Bool
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
         decorationBox = { inner ->
             Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Ground)
-                .border(0.5.dp, HAIR, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 12.dp)) { inner() }
+                .border(1.dp, Control, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 12.dp)) { inner() }
         },
     )
 
 /** Yonma-yon tanlov (iOS segmented control). */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).padding(3.dp)) {
+    Row(Modifier.fillMaxWidth().clip(Radius).background(Glass).border(1.dp, Control, Radius).padding(3.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Text(label,
                 Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                    .background(if (on) Line else Color.Transparent)
+                    .background(if (on) Selected else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(value) }.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
-                textAlign = TextAlign.Center, fontSize = 14.sp,
+                textAlign = TextAlign.Center, fontSize = 14.sp, color = if (on) OnSelected else Ink,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
         }
     }

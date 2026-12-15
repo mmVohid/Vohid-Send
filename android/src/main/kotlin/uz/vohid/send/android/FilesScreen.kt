@@ -90,6 +90,7 @@ fun FilesScreen(c: Controller, sent: Boolean, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { BackLink(onBack) }
+        item { Title(if (sent) tr("Yuborilgan", "Sent") else tr("Kelgan", "Received")) }
         item { Segmented(filters().mapIndexed { i, name -> i to name }, filter) { filter = it } }
         if (groups.isEmpty()) item { Hint(tr("Bu yerda hali fayl yo'q.", "No files here yet.")) }
         groups.forEach { (title, entries) ->
@@ -132,7 +133,7 @@ private fun FileRow(c: Controller, entry: Entry) {
         Modifier.fillMaxWidth()
             .combinedClickable(role = Role.Button, onClick = { action?.invoke() }, onLongClick = { menu = true },
                 onLongClickLabel = tr("Menyu", "Menu"))
-            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            .heightIn(min = 56.dp).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(entry.kind.color), contentAlignment = Alignment.Center) {
@@ -144,6 +145,11 @@ private fun FileRow(c: Controller, entry: Entry) {
             Text(if (entry.isText) entry.title else entry.title.substringAfterLast('/'),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
             Hint(details)
+        }
+        // Bosib turishni bilmaganlar uchun ko'rinadigan menyu tugmasi
+        IconButton({ menu = true }) {
+            Icon(painterResource(R.drawable.ic_more), tr("Menyu", "Menu") + ": ${entry.title.substringAfterLast('/')}",
+                Modifier.size(20.dp), tint = Muted)
         }
     }
     }

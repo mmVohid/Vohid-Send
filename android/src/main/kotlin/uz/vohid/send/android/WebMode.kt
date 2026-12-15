@@ -164,17 +164,18 @@ class WebMode(private val app: App, private val controller: Controller) {
 
         override fun freeSpace(): Long? = app.freeSpace()
 
-        override fun approve(address: String, number: String): Boolean {
+        override fun approve(address: String, number: String): Boolean? {
             answer.clear()
             pending = Request(address, number)
-            WebService.show(app, tr("Kompyuter ulanmoqchi. Ruxsat berish uchun bosing", "A computer wants to connect. Tap to allow"))
-            val allowed = answer.poll(60, TimeUnit.SECONDS) == true
+            WebService.alert(app, tr("Kompyuter ulanmoqchi. Ruxsat berish uchun bosing", "A computer wants to connect. Tap to allow"))
+            val allowed = answer.poll(60, TimeUnit.SECONDS)
             pending = null
+            WebService.clearAlert(app)
             if (running) WebService.show(app, WebService.on())
             return allowed
         }
 
-        override fun trusted(hash: String) = controller.isTrusted(hash)
+        override fun trusted(hash: String, address: String) = controller.isTrusted(hash, address)
 
         override fun trust(hash: String, address: String): Boolean {
             if (!keepDevice) return false
@@ -183,11 +184,16 @@ class WebMode(private val app: App, private val controller: Controller) {
             return true
         }
 
-        override fun onConnected() = buzz(app)
+        override fun onConnected(address: String, known: Boolean) {
+            buzz(app)
+            // Eslab qolingan kompyuter so'ramasdan ulanadi: egasi buni bilib tursin
+            if (known) WebService.alert(app, tr("Ishonchli kompyuter ulandi: $address", "A trusted computer connected: $address"))
+        }
 
         override fun onStopped(reason: String) {
             server = null
             synchronized(notice) { session = null; shared = emptyList() }
+            WebService.clearAlert(app)
             message = reason
             app.stopService(Intent(app, WebService::class.java))
             WebTile.refresh(app)

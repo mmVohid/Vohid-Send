@@ -33,6 +33,33 @@ status, cookies = login(port, code)
 assert status == 200 and srv.stdout.readline().startswith('ASK') and any(c.startswith('vd=') for c in cookies)
 srv.kill()
 
+# javob berilmasa bloklanmaydi (3 martagacha), rad etilsa darhol bloklanadi
+srv, port, code = start(APPROVE='timeout')
+assert [login(port, code)[0] for _ in range(4)] == [504, 504, 504, 429]
+srv.kill()
+srv, port, code = start(APPROVE='deny')
+assert [login(port, code)[0] for _ in range(2)] == [403, 429]
+srv.kill()
+
+# eslab qolingan kompyuter faqat o'sha manzildan tasdiqsiz kiradi
+for at, asked in (('127.0.0.1', False), ('127.0.0.2', True)):
+    srv, port, code = start(TRUSTED_AT=at)
+    assert login(port, code, 'vd=eski')[0] == 200
+    srv.kill()
+    assert srv.stdout.read().startswith('ASK') == asked
+
+# F5 dan keyin ulanish saqlanadi; telefonda o'chsa sahifa buni aytadi
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    page = browser.new_context(ignore_https_errors=True).new_page()
+    srv, port, code = start()
+    page.goto(f'https://127.0.0.1:{port}'); page.fill('#code', code); page.click('#login button')
+    page.wait_for_selector('#app', state='visible')
+    page.reload(); page.wait_for_selector('#app', state='visible')
+    assert page.is_hidden('#login')
+    srv.kill(); page.wait_for_selector('#lost', state='visible', timeout=20000)
+    browser.close()
+
 # telefonda bekor qilish va ZIP
 big = '/tmp/x/big.bin'
 open(big, 'wb').write(os.urandom(40_000_000))

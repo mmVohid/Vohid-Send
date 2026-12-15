@@ -60,6 +60,27 @@ class WebService : Service() {
         private const val ID = 1
         private const val CHANNEL = "web"
         private const val STOP = "uz.vohid.send.STOP"
+        private const val ALERT_ID = 2
+        private const val ALERT_CHANNEL = "alert"
+
+        /** E'tibor talab qiladigan xabar: ovozli va ekran tepasida chiqadi. */
+        fun alert(context: Context, text: String) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(ALERT_CHANNEL,
+                tr("Ulanish so'rovlari", "Connection requests"), NotificationManager.IMPORTANCE_HIGH))
+            val open = PendingIntent.getActivity(context, 2,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE)
+            manager.notify(ALERT_ID, Notification.Builder(context, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_arrows)
+                .setContentTitle("Vohid Send")
+                .setContentText(text)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build())
+        }
+
+        fun clearAlert(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ALERT_ID)
 
         fun show(context: Context, text: String, percent: Int? = null) =
             context.getSystemService(NotificationManager::class.java).notify(ID, notification(context, text, percent))

@@ -27,13 +27,13 @@ private const val SPARE_SPACE = 50L * 1024 * 1024
 private const val MAX_PARTIALS = 4
 
 interface WebHost : Inbox {
-    /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob berilguncha kutadi. */
-    fun approve(address: String, number: String): Boolean
+    /** Telefon egasidan so'raydi; [number] kompyuter ekranidagi son. Javob bo'lmasa null. */
+    fun approve(address: String, number: String): Boolean?
     fun onStopped(reason: String)
-    /** Kompyuter muvaffaqiyatli ulandi. */
-    fun onConnected() {}
-    /** Shu belgili kompyuter eslab qolinganmi (kod baribir so'raladi). */
-    fun trusted(hash: String): Boolean = false
+    /** Kompyuter muvaffaqiyatli ulandi; [known] bo'lsa telefondan so'ralmadi. */
+    fun onConnected(address: String, known: Boolean) {}
+    /** Shu belgili kompyuter shu manzilda eslab qolinganmi (kod baribir so'raladi). */
+    fun trusted(hash: String, address: String): Boolean = false
     /** Ruxsat berilgach: egasi eslab qolishni tanlagan bo'lsa saqlaydi va true qaytaradi. */
     fun trust(hash: String, address: String): Boolean = false
 }
@@ -370,9 +370,14 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
             return stop(t("Kod ko'p marta xato kiritildi, server o'chirildi", "Too many wrong codes, server turned off"))
         }
         val device = cookie(r, "vd")
-        val known = device != null && host.trusted(hash(device))
-        val allowed = try { known || host.approve(address, number) } finally { asking = false }
-        if (!allowed || server == null) {
+        val known = device != null && host.trusted(hash(device), address)
+        val allowed = try { if (known) true else host.approve(address, number) } finally { asking = false }
+        // Egasi ulgurmadi: bu rad etish emas, qayta urinish mumkin (3 martagacha)
+        if (allowed == null && server != null) {
+            synchronized(this) { failed[address] = (failed[address] ?: 0) + 1 }
+            return reply(out, "504 Gateway Timeout")
+        }
+        if (allowed != true || server == null) {
             // Rad etilgan manzil qayta-qayta so'rov chiqara olmaydi
             synchronized(this) { failed[address] = MAX_TRIES_PER_IP }
             return reply(out, "403 Forbidden")
@@ -390,7 +395,7 @@ class WebShare(private val tls: SSLContext, private val host: WebHost,
                 "Set-Cookie: vd=$remember; Path=/; Max-Age=${TRUST_DAYS * 86_400}; HttpOnly; Secure; SameSite=Strict\r\n"
         }
         reply(out, "200 OK", extra = cookies)
-        host.onConnected()
+        host.onConnected(address, known)
     }
 
     private fun page() = WEB_PAGE.replace("__LANG__", if (english) "en" else "uz").replace("__DEVICE__",

@@ -164,7 +164,7 @@ class Controller(
     fun addTrusted(hash: String, address: String, days: Int) = saveTrusted(
         loadTrusted().filter { it.address != address } + Trusted(hash, System.currentTimeMillis() + days * 86_400_000L, address))
 
-    fun isTrusted(hash: String) = loadTrusted().any { it.hash == hash }
+    fun isTrusted(hash: String, address: String) = loadTrusted().any { it.hash == hash && it.address == address }
 
     @Synchronized
     fun forgetTrusted() = saveTrusted(emptyList())

@@ -21,17 +21,21 @@ private val TILES = listOf(
     Color(0xFFEEEDFE) to Color(0xFF3C3489),
 )
 
-/** Brauzerdagi iz bilan solishtiriladigan dastlabki 5 juftlik. */
+/** Brauzerdagi iz bilan solishtiriladigan dastlabki 8 juftlik (64 bit), ikki qatorda. */
 @Composable
 fun FingerprintView(fingerprint: String) {
     val bytes = fingerprint.split(':')
     var full by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        bytes.take(5).forEachIndexed { i, pair ->
-            val (ground, ink) = TILES[i]
-            Text(pair, Modifier.weight(1f).background(ground, RoundedCornerShape(8.dp)).padding(vertical = 8.dp),
-                color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        bytes.take(8).chunked(4).forEachIndexed { line, pairs ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                pairs.forEachIndexed { i, pair ->
+                    val (ground, ink) = TILES[(line * 4 + i) % TILES.size]
+                    Text(pair, Modifier.weight(1f).background(ground, RoundedCornerShape(8.dp)).padding(vertical = 8.dp),
+                        color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+                }
+            }
         }
     }
     TextButton({ full = !full }) { Text(if (full) tr("To'liq izni yashirish", "Hide full fingerprint") else tr("To'liq iz", "Full fingerprint")) }

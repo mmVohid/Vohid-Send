@@ -6,6 +6,8 @@ Kompyuterga hech narsa o'rnatilmaydi: brauzer yetarli. Internet kerak emas.
 *Send files, folders and text between an Android phone and a computer over your local network.
 Nothing to install on the computer: a browser is enough.*
 
+![Kompyuter brauzeridagi sahifa](docs/kompyuter.png)
+
 ## Ishlatish
 1. Telefon va kompyuterni bitta Wi-Fi'ga ulang (telefon yoki kompyuter hotspot'i ham bo'ladi).
 2. Telefonda **Yoqish**ni bosing.
@@ -15,7 +17,8 @@ Nothing to install on the computer: a browser is enough.*
 
 ## Imkoniyatlar
 - Ikki tomonga yuborish, foiz, tezlik va qolgan vaqt (bildirishnomada ham)
-- Uzilgan yuklash o'sha joydan davom etadi; telefonda **Bekor qilish**
+- Kompyuterdan telefonga yuklash uzilsa, o'sha joydan davom etadi (telefondan yuklab olish boshidan boshlanadi); telefonda **Bekor qilish**
+- Sahifa yangilansa (F5) ulanish saqlanadi
 - Boshqa ilovadan **Ulashish** bosilsa, rejim o'zi yonadi
 - Yuborilgan va kelgan fayllar tarixi
 - Tezkor tugma (yuqori panel), bildirishnoma va titrash
@@ -25,8 +28,12 @@ Nothing to install on the computer: a browser is enough.*
 - HTTPS, faqat lokal tarmoq (mobil internet va VPN orqali ulanib bo'lmaydi)
 - Kod har 45 soniyada almashadi; xato urinishlar bloklanadi
 - Telefonda tasdiqlash; bir vaqtda faqat bitta kompyuter
-- Ishonchli kompyuter 7 kun eslab qolinadi (kod baribir so'raladi)
+- Ishonchli kompyuter shu manzilda 7 kun eslab qolinadi (kod baribir so'raladi; ulanganda telefon xabar beradi)
 - Ishlatilmasa, o'zi o'chadi. Port Sozlamalardan o'zgartiriladi (standart 1428)
+
+### Muhim: umumiy Wi-Fi
+Ikkala ekrandagi 2 xonali son so'rov sizniki ekanini bildiradi, lekin tarmoqda o'rtaga suqilgan hujumchini aniqlamaydi.
+Notanish tarmoqda brauzerdagi sertifikatning SHA-256 izini telefondagi 8 juftlik bilan solishtiring.
 
 ## Yig'ish
 **Actions → Build** tugagach, `VohidSend-Android` faylini yuklab oling.

@@ -1,0 +1,6 @@
+<resources>
+    <!-- Qorong'i rejimda ilova ochilishida oq chaqnash bo'lmasin -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

@@ -12,7 +12,11 @@ fun main(args: Array<String>) {
     val tls = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
     val out = File(args[1])
     val web = WebShare(tls, object : WebHost {
-        override fun approve(address: String, number: String): Boolean { println("ASK $number"); return true }
+        override fun approve(address: String, number: String): Boolean? {
+            println("ASK $number")
+            // APPROVE=timeout: egasi javob bermadi; APPROVE=deny: rad etdi
+            return when (System.getenv("APPROVE")) { "timeout" -> null; "deny" -> false; else -> true }
+        }
         override fun freeSpace() = 200L * 1024 * 1024
         override fun onStopped(reason: String) { println("STOP $reason") }
         override fun openFile(relativePath: String, size: Long) = object : IncomingFile {
@@ -32,7 +36,8 @@ fun main(args: Array<String>) {
         override fun onPaused(name: String) { if (System.getenv("SLOW") != null) println("PAUSED $name") }
         override fun onSent(id: Int) { if (System.getenv("SENDLOG") != null) println("SENT $id") }
         private var saved = ""
-        override fun trusted(hash: String) = hash == saved
+        // TRUSTED_AT: qurilma belgisi shu manzil uchun eslab qolingan
+        override fun trusted(hash: String, address: String) = hash == saved || address == System.getenv("TRUSTED_AT")
         override fun trust(hash: String, address: String): Boolean { saved = hash; return System.getenv("TRUST") != null }
         override fun onText(from: String, text: String) { File(out, "matn.txt").writeText(text) }
     }, english = args.getOrNull(2) == "en",

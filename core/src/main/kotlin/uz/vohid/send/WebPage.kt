@@ -9,8 +9,8 @@ internal val WEB_PAGE = """<!doctype html>
 <title>Vohid Send</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:light;--bg:#F2F2F7;--card:#FFFFFF;--line:#D1D1D6;--ink:#000000;--mut:#6D6D72;--acc:#0066CC;--on:#FFFFFF;--soft:#E5F0FB;--good:#1B7F37;--bad:#C9271E}
-:root[data-theme=dark]{color-scheme:dark;--bg:#000000;--card:#1C1C1E;--line:#38383A;--ink:#FFFFFF;--mut:#98989F;--acc:#0A84FF;--on:#FFFFFF;--soft:#10233A;--good:#30D158;--bad:#FF6961}
+:root{color-scheme:light;--bg:#F2F2F7;--card:#FFFFFF;--line:#D1D1D6;--ink:#000000;--mut:#6D6D72;--acc:#0066CC;--on:#FFFFFF;--ctl:#76767B;--sel:#1C1C1E;--selink:#FFFFFF;--soft:#E5F0FB;--good:#1B7F37;--bad:#C9271E}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000000;--card:#1C1C1E;--line:#38383A;--ink:#FFFFFF;--mut:#98989F;--acc:#0A84FF;--on:#000000;--ctl:#7C7C80;--sel:#FFFFFF;--selink:#000000;--soft:#10233A;--good:#30D158;--bad:#FF6961}
 body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 main{max-width:980px;margin:0 auto;padding:32px 20px;display:flex;flex-direction:column;gap:16px}
 h1{margin:0;font-size:30px}h2{margin:0;font-size:17px}
@@ -24,7 +24,7 @@ button.ghost,.btn.ghost{background:var(--soft);color:var(--ink)}
 button.icon,.btn.icon{min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--acc);flex-shrink:0}
 button.danger{background:var(--card);color:var(--bad)}
 button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-#code,textarea{font:inherit;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);color:inherit;width:100%}
+#code,textarea{font:inherit;border:1px solid var(--ctl);border-radius:12px;padding:12px 14px;background:var(--card);color:inherit;width:100%}
 #code{font-size:28px;letter-spacing:8px;text-align:center}
 #app{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 @media(min-width:760px){#app{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -48,10 +48,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .set{display:flex;gap:12px;align-items:center;min-height:52px;padding:6px 14px}
 .set+.set{border-top:1px solid var(--line)}
 .set .name{flex:1}
-.seg{display:flex;background:var(--bg);border-radius:9px;padding:2px}
+.seg{display:flex;border:1px solid var(--ctl);border-radius:10px;padding:2px}
 .seg button{min-height:36px;padding:0 12px;border-radius:7px;background:transparent;color:var(--ink);font-size:14px}
-.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 0 0 1px var(--line)}
-input[type=checkbox]{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;margin:0;flex-shrink:0}
+.seg button[aria-pressed=true]{background:var(--sel);color:var(--selink)}
+input[type=checkbox]{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--ctl);position:relative;cursor:pointer;margin:0;flex-shrink:0}
 input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff}
 input[type=checkbox]:checked{background:#248A3D}
 input[type=checkbox]:checked::after{left:21px}
@@ -64,11 +64,12 @@ input[type=checkbox]:checked::after{left:21px}
 <span class="pill" id="pill" role="status" hidden>Ulangan</span><button type="button" class="danger" id="leave" hidden>Uzish</button><button type="button" class="icon" id="gear" aria-label="Sozlamalar"></button></header>
 <form id="login" class="card">
   <h2>Telefondagi 6 xonali kodni kiriting</h2>
-  <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Ulanish kodi" required>
-  <button>Ulanish</button>
+  <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Ulanish kodi" autofocus required>
+  <button id="connect">Ulanish</button>
   <div id="matchBox" hidden style="text-align:center"><div id="match" style="font-size:44px;font-weight:700"></div></div>
   <p id="loginStatus" class="hint" role="status"></p>
 </form>
+<div id="lost" class="card" role="alert" hidden><h2>Telefonga ulanib bo'lmayapti</h2><p class="hint">Telefonda rejim o'chirilgan yoki Wi-Fi uzilgan bo'lishi mumkin. Aloqa tiklansa, sahifa o'zi davom etadi.</p></div>
 <div id="gone" class="card" hidden><h2>Ulanish tugadi</h2><p class="hint">Qayta ulanish uchun telefonda "Yoqish"ni bosing va sahifani yangilang.</p></div>
 <div id="app" hidden>
   <section class="card">
@@ -120,6 +121,8 @@ var WORDS={
   "Ulanish kodi":"Connection code",
   "Ulanish":"Connect",
   "Ulanish tugadi":"Disconnected",
+  "Telefonga ulanib bo'lmayapti":"Can't reach the phone",
+  "Telefonda rejim o'chirilgan yoki Wi-Fi uzilgan bo'lishi mumkin. Aloqa tiklansa, sahifa o'zi davom etadi.":"It may be turned off on the phone, or Wi-Fi dropped. This page resumes when the connection is back.",
   "Qayta ulanish uchun telefonda \"Yoqish\"ni bosing va sahifani yangilang.":"To reconnect, tap \"Turn on\" on the phone and reload this page.",
   "Telefonga yuborish":"Send to phone",
   "Fayllarni shu yerga sudrab tashlang":"Drag and drop files here",
@@ -188,6 +191,8 @@ function left(s){return s>=60?Math.floor(s/60)+tx(' daqiqa ',' min ')+s%60+tx(' 
 function size(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'}
 by('login').onsubmit=function(e){
   e.preventDefault();
+  if(by('connect').disabled)return;
+  by('connect').disabled=true;
   // Ovoz faqat foydalanuvchi bosishidan keyin yoqiladi
   try{audio=new (window.AudioContext||window.webkitAudioContext)()}catch(x){}
   // Telefonda ham shu son chiqadi: o'z so'rovingizni tasdiqlayotganingiz ko'rinadi
@@ -195,23 +200,32 @@ by('login').onsubmit=function(e){
   by('match').textContent=number;by('matchBox').hidden=false;
   by('loginStatus').textContent=tx('Telefonda shu son chiqsa, ruxsat bering','If the phone shows this number, tap Allow');
   fetch('/api/login',{method:'POST',headers:H,body:by('code').value+' '+number}).then(function(r){
-    by('matchBox').hidden=true;
-    if(r.ok){by('login').hidden=true;by('app').hidden=false;by('pill').hidden=false;by('leave').hidden=false;timer=setInterval(refresh,2000);refresh();return}
-    var m={401:tx("Kod noto'g'ri",'Wrong code'),403:tx('Telefonda ruxsat berilmadi','Denied on the phone'),410:tx('Kod eskirdi, telefondagi yangi kodni yozing','The code expired, enter the new one from the phone'),409:tx('Boshqa kompyuter ulangan','Another computer is connected'),429:tx("Juda ko'p urinish. Telefonda o'chirib, qaytadan yoqing",'Too many attempts. Turn it off and on again on the phone')};
+    by('matchBox').hidden=true;by('connect').disabled=false;
+    if(r.ok){forget();enter();return}
+    var m={401:tx("Kod noto'g'ri",'Wrong code'),403:tx('Telefonda ruxsat berilmadi','Denied on the phone'),410:tx('Kod eskirdi, telefondagi yangi kodni yozing','The code expired, enter the new one from the phone'),409:tx('Boshqa kompyuter ulangan','Another computer is connected'),429:tx("Juda ko'p urinish. Telefonda o'chirib, qaytadan yoqing",'Too many attempts. Turn it off and on again on the phone'),504:tx('Telefonda javob berilmadi, qayta urinib ko\'ring','No answer on the phone, try again')};
     by('loginStatus').textContent=m[r.status]||tx("Ulanib bo'lmadi",'Could not connect');
-  }).catch(function(){by('matchBox').hidden=true;by('loginStatus').textContent=tx("Telefonga ulanib bo'lmadi",'Could not reach the phone')});
+  }).catch(function(){by('matchBox').hidden=true;by('connect').disabled=false;by('loginStatus').textContent=tx("Telefonga ulanib bo'lmadi",'Could not reach the phone')});
 };
-function online(ok){by('pill').textContent=ok?tx('Ulangan','Connected'):tx("Aloqa yo'q",'Offline');by('pill').classList.toggle('off',!ok)}
+function enter(){by('login').hidden=true;by('app').hidden=false;by('pill').hidden=false;by('leave').hidden=false;timer=setInterval(refresh,2000);refresh()}
+// Sahifa yangilanganda (F5) ulanish saqlanib qoladi
+fetch('/api/list').then(function(r){if(r.ok&&by('app').hidden)enter()}).catch(function(){});
+// F5 dan keyin avto yuklab olish o'sha fayllarni qayta yuklamasligi uchun
+function had(id){try{return (sessionStorage.getItem('got')||'').split(',').indexOf(String(id))>=0}catch(e){return false}}
+function got(id){try{sessionStorage.setItem('got',(sessionStorage.getItem('got')||'')+','+id)}catch(e){}}
+function forget(){try{sessionStorage.removeItem('got')}catch(e){}}
+var misses=0;
+function online(ok){misses=ok?0:misses+1;by('lost').hidden=misses<4||!by('gone').hidden;by('pill').textContent=ok?tx('Ulangan','Connected'):tx("Aloqa yo'q",'Offline');by('pill').classList.toggle('off',!ok)}
 function finish(){
   clearInterval(timer);queue=[];var job=current;current=null;if(job){clearTimeout(job.timer);if(job.xhr)job.xhr.abort()}
-  by('app').hidden=true;by('gone').hidden=false;by('leave').hidden=true;online(false);
+  by('app').hidden=true;by('gone').hidden=false;by('leave').hidden=true;online(false);by('lost').hidden=true;
 }
 by('leave').onclick=function(){
   if(!confirm(tx("Uzilsinmi? Telefonda ham rejim o'chadi.",'Disconnect? This also turns it off on the phone.')))return;
   fetch('/api/logout',{method:'POST',headers:H}).then(finish,finish);
 };
 function refresh(){
-  fetch('/api/list').then(function(r){
+  var signal=window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(8000):undefined;
+  fetch('/api/list',{signal:signal}).then(function(r){
     if(r.status===401){finish();return null}
     var f=r.headers.get('X-Free');free=f===null?null:Number(f);
     return r.json();
@@ -260,7 +274,7 @@ function add(i){
     row.appendChild(badge(i.name));label.textContent=i.name;label.appendChild(el('span','sub',size(i.size)));row.appendChild(label);
     var a=el('a','btn icon');a.href='/api/file?id='+i.id;a.innerHTML=svg('down');a.setAttribute('aria-label',tx('Yuklab olish: ','Download: ')+i.name);a.title=tx('Yuklab olish','Download');
     row.appendChild(a); // "download" atributi yo'q: o'z sertifikatimizda Chrome uni bekor qiladi
-    if(prefs.auto)setTimeout(function(){if(row.isConnected)a.click()},400*(i.id%10));
+    if(prefs.auto&&!had(i.id))setTimeout(function(){if(row.isConnected){got(i.id);a.click()}},400*(i.id%10));
   }
   rows[i.id]=row;by('list').appendChild(row);
 }

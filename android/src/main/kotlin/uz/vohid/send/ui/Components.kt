@@ -28,6 +28,13 @@ val Danger get() = if (darkNow) Color(0xFFFF6961) else Color(0xFFC9271E)
 val Glass get() = if (darkNow) Color(0xFF1C1C1E) else Color.White
 val Line get() = if (darkNow) Color(0xFF38383A) else Color(0xFFD1D1D6)
 val Ground get() = if (darkNow) Color.Black else Color(0xFFF2F2F7)
+/** Boshqaruv elementlari chegarasi: fonga nisbatan kamida 3:1. */
+val Control get() = if (darkNow) Color(0xFF7C7C80) else Color(0xFF76767B)
+/** Tanlangan tab foni va undagi matn. */
+val Selected get() = if (darkNow) Color.White else Color(0xFF1C1C1E)
+val OnSelected get() = if (darkNow) Color.Black else Color.White
+/** Asosiy tugmadagi matn: qorong'i rejimdagi och ko'k ustida qora o'qiladi. */
+val OnAccent get() = if (darkNow) Color.Black else Color.White
 val Radius = RoundedCornerShape(12.dp)
 
 /** choice: "dark", "light" yoki null (qurilma sozlamasi). */
@@ -36,7 +43,7 @@ fun GlassTheme(choice: String?, content: @Composable () -> Unit) {
     val dark = choice?.let { it == "dark" } ?: isSystemInDarkTheme()
     SideEffect { darkNow = dark }
     val scheme = if (dark) darkColorScheme(
-        primary = Color(0xFF0A84FF), onPrimary = Color.White, onSurface = Color.White,
+        primary = Color(0xFF0A84FF), onPrimary = Color.Black, onSurface = Color.White,
         surface = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF2C2C2E),
     ) else lightColorScheme(
         primary = Color(0xFF0066CC), onPrimary = Color.White, onSurface = Color.Black,
@@ -103,7 +110,7 @@ fun Hint(text: String) = Text(text, color = Muted, fontSize = 13.sp)
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) =
     Button(onClick, modifier.heightIn(min = 50.dp), enabled = enabled, shape = Radius,
-        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)) {
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 
